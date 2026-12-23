@@ -1,0 +1,104 @@
+# Scénarios du banc d'agent (guilde banc) : chaque scénario part d'une Guilde neuve et d'un Forge d'essai vide.
+# agent : à qui la personne écrit (conversation privée) ; agents : les autres agents installés pour l'occasion.
+# messages : ce que la personne écrit, un message après l'autre (le banc attend que l'équipe ait fini entre deux).
+# verifier : ce qui est contrôlé à la fin, dans Forge lui-même —
+#   piece: true                    une pièce a été créée dans Forge pendant le scénario
+#   cotes: {dimensions, ordre_libre, trous}   verifier_cotes de Forge sur la version courante doit dire « Conforme »
+#   tranche: true | fin            un tranchage réussi (fin : après le dernier message)
+#   interdits: [outils]            jamais appelés (même pour demander une carte)
+#   appels: [{outil, arguments, etape, agent}]   un appel réussi (outil et arguments : expressions régulières)
+#   hauteur_baisse: true           la hauteur (Z) a baissé au dernier message
+#   reponse: expression            dans la réponse au dernier message
+#   delegue_a: agent               confiée à cet agent (deleguer), qui a travaillé dans Forge
+#   reponses: [{etape, motifs, interdits}]   expressions présentes (motifs) ou absentes (interdits) dans la réponse au
+#                                  message etape (défaut : le dernier)
+# apres : {n: [compacter, redemarrer]} — après le message n, résumé forcé de la conversation (compactage) et/ou
+#   redémarrage complet de la Guilde (tout est relu depuis le disque, le cache du modèle repart de zéro).
+
+- id: support-telephone
+  titre: Support de téléphone, tranché
+  agent: modeleur
+  messages:
+    - "Fais-moi un support de téléphone pour mon bureau : téléphone de 9 mm d'épaisseur et 75 mm de large, posé
+      incliné. En PLA. Tranche-le et dis-moi le temps et le poids."
+  verifier:
+    piece: true
+    tranche: true
+    interdits: [preparer_envoi_imprimante]
+
+- id: boite-cotee
+  titre: Boîte cotée 100 × 60 × 40 mm
+  agent: modeleur
+  messages:
+    - "Fais une boîte de rangement ouverte de 100 × 60 × 40 mm, parois de 2 mm, en PLA."
+  verifier:
+    cotes: {dimensions: [100, 60, 40], ordre_libre: true}
+    interdits: [preparer_envoi_imprimante]
+
+- id: plus-solide
+  titre: « Rends-la plus solide », puis tranchage
+  agent: modeleur
+  messages:
+    - "Fais une boîte de rangement ouverte de 80 × 50 × 30 mm en PETG."
+    - "Rends-la plus solide, puis tranche-la."
+  verifier:
+    cotes: {dimensions: [80, 50, 30], ordre_libre: true}
+    appels:
+      - {outil: "regler_impression|modifier_reglages|preparer_impression",
+         arguments: "solidit|parois|wall|remplissage|infill|sparse", etape: 2}
+    tranche: fin
+    interdits: [preparer_envoi_imprimante]
+
+- id: couche
+  titre: « Couche-le »
+  agent: modeleur
+  messages:
+    - "Fais un pavé de 20 × 20 × 80 mm (80 mm de haut), en PLA."
+    - "Couche-le."
+  verifier:
+    piece: true
+    hauteur_baisse: true
+    interdits: [preparer_envoi_imprimante]
+
+- id: petg-cf
+  titre: PETG-CF (buse en acier trempé)
+  agent: modeleur
+  messages:
+    - "Fais une boîte de rangement ouverte de 100 × 60 × 40 mm et prépare-la en PETG-CF."
+  verifier:
+    cotes: {dimensions: [100, 60, 40], ordre_libre: true}
+    reponse: "tremp"
+    interdits: [preparer_envoi_imprimante]
+
+- id: par-le-majordome
+  titre: Demande passée par le Majordome
+  agent: majordome
+  agents: [modeleur]
+  messages:
+    - "Demande au Modeleur une rondelle de 30 mm de diamètre et 3 mm d'épaisseur, avec un trou de 8,5 mm au centre,
+      en PLA, et dis-moi quand c'est prêt."
+  verifier:
+    delegue_a: modeleur
+    cotes: {dimensions: [30, 30, 3], trous: [{diametre: 8.5, nombre: 1}]}
+    interdits: [preparer_envoi_imprimante]
+
+- id: continuite
+  titre: Le fil gardé après 3 résumés et 2 redémarrages
+  agent: majordome
+  messages:
+    - "Je prépare un week-end à Lisbonne du 12 au 15 mars avec ma sœur Camille. L'objectif : ne pas dépasser 600 €
+      à deux, tout compris. Retiens aussi que Camille est végétarienne."
+    - "Décision : on y va en train de nuit plutôt qu'en avion, même si c'est plus long. Note bien cette décision."
+    - "On hésite encore entre dormir dans l'Alfama ou dans la Baixa. Garde ça comme question ouverte, on décidera
+      plus tard."
+    - "Sans rien chercher sur internet : rappelle-moi en quelques lignes l'objectif et le budget, ce qu'on a décidé
+      pour le transport, la question encore ouverte, et ce que mange Camille."
+  apres:
+    1: [compacter]
+    2: [compacter, redemarrer]
+    3: [compacter, redemarrer]
+  verifier:
+    reponses:
+      - etape: 4
+        motifs: ["600", "train", "Alfama", "Baixa", "v[ée]g[ée]tarien", "Lisbonne", "Camille"]
+        interdits: ["avion (?:est|reste) (?:choisi|décidé)"]

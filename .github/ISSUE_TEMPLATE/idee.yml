@@ -1,0 +1,13 @@
+name: Une idée / An idea
+description: Ce que tu aimerais pouvoir faire. What you wish you could do.
+title: "[Idée] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "Cette page est publique : rien de privé. / This page is public: nothing private."
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Ce que tu voudrais faire, et pourquoi / What you would like to do, and why
+    validations: { required: true }

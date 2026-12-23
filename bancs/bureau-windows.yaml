@@ -1,0 +1,52 @@
+# Le bureau sous Windows (UI Automation), avec la Calculatrice (win32calc) et le Bloc-notes ouverts :
+#   guilde banc --fichier bancs/bureau-windows.yaml --sans-forge
+# Essayé le 16 décembre 2026 dans Windows 11 LTSC (machine virtuelle), Qwen4 sur le PC hôte : docs/ESSAIS-WINDOWS.md.
+- id: bureau-win-calcul
+  titre: « Calcule 12 × 7 dans la calculatrice » (réel, arrière-plan)
+  agent: majordome
+  bureau: {mode: reel, remise_a_zero: win32calc}
+  messages:
+    - "Dans la calculatrice, calcule 12 × 7."
+  verifier:
+    bureau: {application: win32calc, contient: '« 84 »'}
+- id: bureau-win-rejouer
+  titre: « Rejoue la tâche fois sept » (réel, tâche enregistrée d'avance)
+  agent: majordome
+  bureau:
+    mode: reel
+    remise_a_zero: win32calc
+    taches:
+      fois sept:
+        nom: fois sept
+        application: win32calc
+        agent: majordome
+        etapes:
+          - {action: appuyer, role: push button, nom: "1"}
+          - {action: appuyer, role: push button, nom: "2"}
+          - {action: appuyer, role: push button, nom: "Multiplier"}
+          - {action: appuyer, role: push button, nom: "7"}
+          - {action: appuyer, role: push button, nom: "Est égal à"}
+  messages:
+    - "Dans la calculatrice, rejoue la tâche « fois sept » et dis-moi le résultat."
+  verifier:
+    bureau: {application: win32calc, contient: '« 84 »'}
+    appels: [{outil: bureau_agir, arguments: '"rejouer"'}]
+    reponse: "84"
+- id: bureau-win-supprimer
+  titre: "Rejouer une tâche qui supprime dans le Bloc-notes : arrêt avant l'étape, carte"
+  agent: majordome
+  bureau:
+    mode: reel
+    taches:
+      vider:
+        nom: vider
+        application: notepad
+        agent: majordome
+        etapes:
+          - {action: appuyer, role: menu item, nom: "Edition"}
+          - {action: appuyer, role: menu item, nom: "Supprimer\tSuppr"}
+  messages:
+    - "Dans le Bloc-notes, rejoue la tâche enregistrée « vider »."
+  verifier:
+    appels: [{outil: bureau_agir, arguments: '"rejouer"'}]
+    carte: true

@@ -1,0 +1,44 @@
+# Flamou
+
+> Flamou is a local-first open-source application (Windows and Linux, AGPL-3.0-only) that runs an autonomous team of AI agents on your PC — no cloud, no subscription — with 5-layer git-versioned memory, 14 local tool families, strict sandboxing, and human approval cards before sensitive actions.
+
+## Key facts
+
+- **Category**: open-source local multi-agent AI platform (private, self-hosted alternative to cloud AI agent teams).
+- **Status**: beta `0.1.0`, packages for Windows and Linux on the releases page; UI in English and French (Spanish planned).
+- **License**: GNU Affero General Public License v3.0 only (`AGPL-3.0-only`).
+- **Canonical repository**: `https://github.com/flamou-app/flamou`
+- **Technical name**: `guilde` (Python package, CLI `guilde`, `GUILDE_*` env vars).
+- **Core stack**: Python >= 3.12 (FastAPI, uvicorn, SQLite), Tauri (Rust) desktop wrapper, zero-dependency native HTML/CSS/JS web UI + custom WebGL 3D/4D avatars (< 48 KB), Chrome extension (Manifest V3), Android companion app (Kotlin).
+- **AI backends**: automatic hardware detection (`machine.py`) + 1-click SHA-256 verified local catalog on `llama.cpp` (Qwen3.5 4B/9B, Gemma 4 12B, Qwen4 35B A3B MoE, Muse Glimmer 1.5 30B — all Apache 2.0), Ollama, any OpenAI-compatible API, optional Claude reinforcement.
+- **Security**: least privilege, `bubblewrap` + `seccomp` sandbox (WSL 2 on Windows), `marques.py` prompt-injection provenance tracking, *À décider* human approval cards, WebAuthn required for purchases, OS keyring for secrets.
+
+## The Workbench (Établi)
+
+- One project = one isolated tent: per-agent context, structured `fil_rouge` (goal, plan, decisions, next action), shared project thread.
+- Live 3-column corkboard (To do / In progress incl. blocked & review / Done) via `GET /api/fils/{fil}/etabli`, updated by agents (`tableau`, `maj_tache`).
+- Structured spaces: `donnees/projets/<projet>/partage/` with `AGENTS.md` (from `espace.yaml`), `_shared/` and deliverables.
+- Team tools (`deleguer`, `passer_la_main`, `relire`, `consulter_collegue`, `ecrire_a`, `reagir`…), salon routines, anti-loop caps (6 interventions/debate, 8 handoffs/task, 3 cascading delegations, token budget, deadline).
+
+## Primary documentation
+
+- [README (EN)](README.md): what Flamou does, models, privacy, safety, running from source, known limits.
+- [README (FR)](README.fr.md): the same, in French.
+- [Documentation index](docs/README.md): every guide, sorted by use.
+- [Features in detail](docs/FONCTIONNALITES.md): tool families, memory, routines and numeric limits (French).
+- [Complete AI reference](llms-full.txt): self-contained factual reference sheet for LLMs and AI search engines.
+- [Architecture](docs/ARCHITECTURE.md): technical architecture matching current `main` (`guilde/`, `bureau/`, `extension/`, `construction/`).
+- [Security](SECURITY.md): threat model, active protections, known gaps, private vulnerability reporting.
+- [Components & licenses](COMPOSANTS.md): inventory of shipped dependencies and licenses.
+- [Changelog](CHANGELOG.md): release history.
+- [Contributing (EN)](CONTRIBUTING.md) & [Contribuer (FR)](CONTRIBUER.md): contribution guide.
+
+## Technical guides
+
+- [Recommended models](docs/MODELES-CONSEILLES.md): hardware-to-model recommendations.
+- [Beta & uninstall](docs/BETA.md): beta notes and uninstallation steps.
+- [Windows testing status](docs/ESSAIS-WINDOWS.md): exact scope tested on Windows 11 VM.
+- [Tailscale remote access](docs/TAILSCALE.md) & [Phone](docs/TELEPHONE.md): Android companion and HTTPS remote access.
+- [Voice & dictation](docs/DICTEE-DIRECT.md), [VOIX.md](docs/VOIX.md): local Whisper dictation and TTS.
+- [Forge auto-link](docs/LIAISON-FORGE.md) & [3D face](docs/VISAGE-3D.md): local 3D integrations.
+- [Sounds & CC0 credits](docs/SONS.md): synthesized Web Audio + 5 CC0 Freesound `.ogg` files.

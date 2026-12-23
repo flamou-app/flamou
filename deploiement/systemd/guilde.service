@@ -1,0 +1,22 @@
+# Service utilisateur de Guilde (agents et interface web). Modèle : installer-services.sh y met le dossier du programme.
+[Unit]
+Description=Guilde - agents IA locaux (orchestrateur et interface web)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Type=simple
+WorkingDirectory=@PROGRAMME@
+# Réglages (port, adresse Tailscale, certificat) : ~/.config/guilde/env
+EnvironmentFile=-%h/.config/guilde/env
+ExecStart="@PROGRAMME@/.venv/bin/guilde" serveur
+Restart=on-failure
+RestartSec=5
+# Arrêt propre (comme Ctrl+C) : le travail en cours repart en file au prochain démarrage.
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

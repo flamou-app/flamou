@@ -1,0 +1,25 @@
+{
+  "a_lire": "Ce que construire.py télécharge : adresse, taille en octets et empreinte SHA-256. Une empreinte différente arrête tout. Changer une version : docs/INSTALLATEURS.md.",
+  "python": "3.14.11",
+  "git": "2.56.1",
+  "sources": {
+    "git-windows": "https://github.com/git-for-windows/git/archive/refs/tags/v2.56.1.windows.2.tar.gz (git) et https://github.com/git-for-windows/MINGW-packages (ce qui l'entoure)",
+    "git-linux": "https://www.kernel.org/pub/software/scm/git/git-2.56.1.tar.xz"
+  },
+  "embarques": {
+    "python-windows": {"url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip", "taille": 12663205, "sha256": "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964"},
+    "python-linux": {"url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.14.11%2B20261211-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz", "taille": 32761523, "sha256": "aaa35bdf0d0e1319bebdeb87b480c990ad47aecf3d76ac20bcfcb4f482907aaa"},
+    "git-windows": {"url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip", "taille": 52686313, "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28"},
+    "git-linux": {"url": "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-ubuntu-x64.tar.gz", "taille": 67476577, "sha256": "e5bc3e8e80b57a5bcd8da18d59b23f5b39533d19019ac1d50b0bd34f051d111d"},
+    "appimage": {"url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64", "taille": 944632, "sha256": "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"}
+  },
+  "outils": {
+    "rustc": {"url": "https://static.rust-lang.org/dist/rustc-1.100.1-x86_64-unknown-linux-gnu.tar.xz", "taille": 84930740, "sha256": "e8e8f0a79da23a7526aea34f2da59e96ea8f51e4ef5e5a3831f71f41e63a495e"},
+    "cargo": {"url": "https://static.rust-lang.org/dist/cargo-1.100.1-x86_64-unknown-linux-gnu.tar.xz", "taille": 10932160, "sha256": "f0a81f7ea2e3238e85fadb3b9f5bc03111ed368697a04dd350567f6ed836d638"},
+    "rust-linux": {"url": "https://static.rust-lang.org/dist/rust-std-1.100.1-x86_64-unknown-linux-gnu.tar.xz", "taille": 31378852, "sha256": "27c6ff8ce7d6a968dc98c74e0c214a92a1e7b61d7c2b027189040bc649a4bdc1"},
+    "rust-windows": {"url": "https://static.rust-lang.org/dist/rust-std-1.100.1-x86_64-pc-windows-gnullvm.tar.xz", "taille": 28786312, "sha256": "3bb7db0c0ccd10dd6f4c4f15929d0a0f7552e6972a3957121c3252d69369d3d7"},
+    "llvm-mingw": {"url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64.tar.xz", "taille": 84052328, "sha256": "a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b"},
+    "nsis": {"url": "http://archive.ubuntu.com/ubuntu/pool/universe/n/nsis/nsis_3.10-2ubuntu2_amd64.deb", "taille": 327900, "sha256": "a467b73f6498fa77eb7f5e69dbb3a740bff67fb5a136b74e2d85d5f077478538"},
+    "nsis-commun": {"url": "http://archive.ubuntu.com/ubuntu/pool/universe/n/nsis/nsis-common_3.10-2ubuntu2_all.deb", "taille": 994812, "sha256": "85235ccadf16de6ea9d9893f06e37e4767fba23c18030a0b6f29e484adb57bf8"}
+  }
+}

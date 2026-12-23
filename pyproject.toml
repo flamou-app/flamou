@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "guilde"
+version = "0.1.0-beta.1"
+description = "Plateforme locale d'agents IA en réseau, sur ton PC"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28", "pyyaml>=6", "fastapi>=0.115", "uvicorn>=0.32", "segno>=1.6", "webauthn>=3,<4", "cryptography>=45", "secretstorage>=3.3; sys_platform == 'linux'", "websockets>=13", "pillow>=11", "pypdfium2>=4", "tzdata; sys_platform == 'win32'", "comtypes>=1.4; sys_platform == 'win32'"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+guilde = "guilde.cli:main"
+
+[tool.setuptools]
+packages = ["guilde", "guilde.memoire", "guilde.web"]
+
+[tool.setuptools.package-data]
+"guilde" = ["aides/*.yaml", "locales/*.json", "modeles-agents/*/*", "packs/*/*.yaml", "packs/*/*/*"]
+"guilde.web" = ["statique/*", "statique/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["long: test long avec le vrai serveur Qwen4 (GUILDE_TESTS_LONGS=1)"]

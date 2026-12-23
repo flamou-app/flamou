@@ -1,0 +1,53 @@
+# Aides au bon moment que Forge déclare pour les agents qui y travaillent (lues par guilde/retours.py).
+# Une autre application peut déclarer les siennes : guilde/aides/<serveur>.yaml, ou « aides: » dans son entrée de
+# donnees/outils-mcp.yaml (un chemin de fichier ou les règles elles-mêmes). Sans déclaration : aucune aide.
+# Chaque règle dit après (ou avant) quels outils de l'application elle agit, et avec quels outils elle travaille.
+
+# Pièce modèle : à la création du projet, ou avant d'exécuter un code écrit de zéro, l'agent reçoit le code de la
+# pièce modèle la plus proche de la demande (une fois par demande).
+piece_modele:
+  catalogue: gabarits_cao              # appelé avec {demande} pour la liste, puis {nom} pour le code
+  proche: "Le plus proche de la demande : ([\\w-]+)"
+  utiliser: utiliser_gabarit           # l'outil à conseiller, avec {nom, valeurs}
+  avant: [executer_code_cao, ecrire_code_cao]   # écrire de zéro : refusé une fois s'il existe un modèle proche
+  apres: [creer_projet]
+  deja_utilise: [gabarits_cao, utiliser_gabarit]
+
+# Savoir rappelé : au premier choix de bobine ou de réglage, ce que le savoir de l'agent dit de la matière, retours
+# de l'utilisateur en premier (une fois par demande).
+savoir:
+  apres: [choisir_bobine, choisir_filament, choisir_emplacement_canvas, regler_impression, preparer_impression,
+          modifier_reglages]
+
+# Cotes vérifiées : après une création, les cotes de la demande de l'utilisateur sont vérifiées tout de suite ; après un
+# découpage ou une combinaison (des morceaux), seulement un rappel de le faire.
+cotes:
+  signe: "Nouvelle version"            # dans le résultat : une nouvelle pièce existe
+  verifier: verifier_cotes             # appelé avec {dimensions, ordre_libre}
+  conforme: "Conforme"
+  apres: [utiliser_gabarit, ecrire_code_cao, executer_code_cao, generer, transformer]
+  rappel_apres: [decouper, booleen]
+
+# Résultat vérifié : à la fin d'un tour où l'agent a travaillé dans Forge, avant qu'il réponde, l'état du projet est relu
+# et comparé à la demande (un court jugement du modèle). S'il manque quelque chose (« couche-le » alors que la pièce n'a
+# pas bougé), l'agent est relancé une fois avec ce qui manque.
+resultat:
+  etat: etat_projet                    # appelé sans argument : la version courante et ses dimensions
+  modifications: [utiliser_gabarit, ecrire_code_cao, executer_code_cao, generer, transformer, booleen, decouper, orienter,
+                  importer_fichier, inserer_piece_bibliotheque]
+  # Mots de l'impression 3D qui trompent le modèle (au contrôle et dans l'avis donné à l'agent).
+  lexique: >-
+    « Coucher » (ou « poser à plat ») une pièce, c'est la tourner pour qu'elle repose sur un autre côté (orienter) :
+    sa hauteur Z baisse. Ce n'est pas la trancher. Trancher prépare l'impression (couches, temps, poids) sans changer
+    la pièce ; « redresser », c'est l'inverse de coucher.
+
+# Retour d'impression : les réglages choisis sont suivis jusqu'au tranchage, qui prépare la carte « Comment s'est
+# passée l'impression ? » (avec le code de la pièce, pour la garder comme pièce modèle si elle est réussie).
+retour_impression:
+  projets: [ouvrir_projet, creer_projet]
+  reglages: [regler_impression, modifier_reglages, choisir_bobine, choisir_filament, choisir_emplacement_canvas,
+             regler_transparence, orienter, preparer_impression, regler_objet, changer_filament_objet]
+  tranchages: [trancher, preparer_impression]
+  signe: "tranch"                      # dans le résultat : la pièce est bien tranchée
+  lire_code: lire_code
+  garder_modele: ajouter_gabarit_cao   # appelé avec {titre, mots, code}

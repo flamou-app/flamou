@@ -1,0 +1,10 @@
+#!/bin/sh
+# Ouvre l'application dans sa fenêtre. S'il manque ce qu'il faut sur ce Linux (WebKitGTK, ou une version assez récente du
+# système), elle s'ouvre dans le navigateur.
+ici=$(dirname "$(readlink -f "$0")")
+if ! ldd "$ici/flamou" 2>&1 | grep -q "not found"; then
+    exec "$ici/flamou" "$@"
+fi
+export GUILDE_APPLICATION="${APPIMAGE:-$ici/AppRun}"
+export PATH="$PATH:$ici/git/bin"
+exec "$ici/python/bin/python3" -I -X utf8 -m guilde application --navigateur "$@"

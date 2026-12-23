@@ -1,0 +1,48 @@
+name: Un problème / A problem
+description: Quelque chose ne marche pas. Something does not work.
+title: "[Problème] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Cette page est publique.** Ne colle ni mot de passe, ni clé, ni mail, ni conversation privée, et cache ton nom sur les captures d'écran.
+        Une faille de sécurité ? N'écris pas ici : onglet **Security › Report a vulnerability**.
+
+        **This page is public.** No passwords, keys, emails or private conversations, and hide your name in screenshots.
+        A security issue? Not here: use **Security › Report a vulnerability**.
+  - type: textarea
+    id: fait
+    attributes:
+      label: Ce que tu as fait, et ce qui s'est passé / What you did, and what happened
+      placeholder: "1. J'ai ouvert… 2. J'ai cliqué… 3. Au lieu de…, j'ai vu…"
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version de Flamou / Flamou version
+      placeholder: "0.1.0"
+    validations: { required: true }
+  - type: dropdown
+    id: systeme
+    attributes:
+      label: Système / System
+      options: [Windows 11, Windows 10, Linux (.deb), Linux (AppImage), Depuis le code / From source]
+    validations: { required: true }
+  - type: input
+    id: pc
+    attributes:
+      label: Carte graphique et mémoire / Graphics card and memory
+      placeholder: "Nvidia, 8 Go ; 16 Go de mémoire"
+  - type: dropdown
+    id: ia
+    attributes:
+      label: Ton IA / Your AI
+      options: [Modèle téléchargé par Flamou / Downloaded by Flamou, Ollama ou LM Studio / Ollama or LM Studio, Clé d'API / API key, Aucune / None]
+  - type: checkboxes
+    id: prive
+    attributes:
+      label: Avant d'envoyer / Before sending
+      options:
+        - label: J'ai relu, il n'y a rien de privé. / I checked, nothing private is in here.
+          required: true

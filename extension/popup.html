@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; }
+  body { font: 14px/1.45 "Inter", "Ubuntu Sans", system-ui, sans-serif; width: 300px; margin: 0; padding: 14px; background: #0D111D; color: #FFF3E2; box-sizing: border-box; }
+  h1 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .etat { padding: 8px 10px; border-radius: 10px; margin-bottom: 10px; background: #151A2A; border: 1px solid rgba(255,232,205,.11); }
+  .connecte { color: #4FD9A0; } .deconnecte { color: #FF6B86; }
+  label { display: block; margin: 10px 0 4px; font-size: 12.5px; color: #BDB6BC; }
+  input { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; color: inherit; background: #151A2A; border: 1px solid rgba(255,232,205,.2); border-radius: 10px; }
+  input::placeholder { color: #918C98; } input:focus-visible, button:focus-visible { outline: 2px solid #FFB03A; outline-offset: 1px; }
+  button { margin: 10px 4px 0 0; padding: 8px 14px; font: inherit; font-weight: 600; color: #FFF3E2; background: #1E2438; border: 1px solid rgba(255,232,205,.11); border-radius: 10px; cursor: pointer; }
+  #connecter, #commencer, #terminer { background: #FFB03A; color: #24150C; border-color: transparent; }
+  p { font-size: 12.5px; color: #BDB6BC; } [hidden] { display: none !important; }
+</style></head>
+<body>
+  <h1><img src="icones/icone-48.png" alt="" width="24" height="24"><span class="produit">Flamou</span></h1>
+  <div id="etat" class="etat deconnecte">…</div>
+  <label for="adresse">Adresse de <span class="produit">Flamou</span></label>
+  <input id="adresse" value="ws://127.0.0.1:8600">
+  <label for="code">Code (donné par <span class="produit">Flamou</span>, page Connexions)</label>
+  <input id="code" type="password" autocomplete="off" placeholder="gn_…">
+  <button id="connecter">Connecter</button>
+  <button id="couper">Couper</button>
+  <h1 style="margin-top:14px">Apprendre une tâche</h1>
+  <div id="apprendre">
+    <label for="nom-tache">Ce que tu vas montrer</label>
+    <input id="nom-tache" placeholder="ex. relancer un acheteur leboncoin">
+    <button id="commencer">Commencer</button>
+    <p>Ouvre d'abord la page de départ. Fais la manipulation normalement, puis reviens ici et clique Terminer. Les mots de passe ne sont jamais notés.</p>
+  </div>
+  <div id="en-cours" hidden>
+    <div class="etat connecte" id="compteur">Enregistrement…</div>
+    <button id="terminer">Terminer</button>
+    <button id="abandonner">Abandonner</button>
+  </div>
+  <div id="resultat" class="etat" hidden></div>
+  <p>Les agents lisent tes onglets, mais n'agissent que dans le groupe « <span class="produit">Flamou</span> ». Jamais de mot de passe ni de carte bancaire ; envoyer, payer, publier ou supprimer passe par ta validation.</p>
+  <p>Logiciel libre, sans garantie. Licence AGPL-3.0-only.</p>
+  <script src="popup.js"></script>
+</body></html>

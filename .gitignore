@@ -1,0 +1,17 @@
+# Données personnelles : dépôt git à part
+donnees/
+__pycache__/
+.venv/
+node_modules/
+*.egg-info/
+.pytest_cache/
+.claude/
+bureau/target/
+bureau/gen/
+construction/cache/
+construction/sortie/
+donnees-essais/
+
+# Les clés privées ne sont jamais dans le dépôt
+*.pem
+*.key

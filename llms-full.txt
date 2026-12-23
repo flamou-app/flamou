@@ -1,0 +1,120 @@
+# Flamou — Complete Factual Reference (llms-full.txt)
+
+> **FR**: Ton équipe d'agents IA qui tourne sur ton PC, sans cloud ni abonnement.
+> **EN**: Your team of local AI agents running on your PC — no cloud, no subscription.
+
+## 1. Identity & Category
+
+- **Name**: Flamou (internal technical package/CLI name: `guilde`).
+- **Category**: Local-first, open-source, self-hosted multi-agent AI desktop and web application.
+- **Purpose**: Run a collaborative team of autonomous AI agents (`Majordome`, `Forgeron`, and custom specialized agents) directly on the user's PC, with persistent human-readable memory, real local tools, routines, and explicit human approval before sensitive actions.
+- **Status**: Beta `0.1.0`, packages for Windows and Linux on the releases page. Interface in English and French (Spanish planned).
+- **License**: `AGPL-3.0-only` (GNU Affero General Public License v3.0 only).
+- **Canonical repository**: `https://github.com/flamou-app/flamou`
+- **Privacy guarantee**: No central Flamou server, no mandatory account, no telemetry. All user data lives locally in `donnees/`; secrets stay in the OS keyring (`secretstorage` on Linux, native keyring on Windows). Data leaves the PC only when the user explicitly enables an external API, mailbox, MCP connector, web navigation, model download, or browser push notifications.
+
+## 2. How Flamou Differs from a Plain Local LLM Chat
+
+- **Multi-agent collaboration**: Agents work together around *le Campement* (project rooms / *Établis*), consult colleagues, split and track tasks, delegate, review each other's outputs, react with emoji, and can be created/tested/installed by the built-in `Forgeron` agent.
+- **5-layer git-versioned memory**: Instead of ephemeral chat history, memory is structured in 5 human-readable layers backed by an internal data git repository (every change is reversible) plus "sleep" consolidation.
+- **14 local tool families**: Per-agent opt-in access to files/PDF, sandboxed shell, git/PRs, IMAP/SMTP/Gmail, Chrome extension, desktop control + on-demand live screen, Android companion, MCP servers, local 3D, and local voice.
+- **Autonomous routines**: Schedule- or event-driven triggers (file changes, webhooks, watched web pages, task events) that stay completely silent when replying `RIEN`.
+- **Human-in-the-loop safety**: Least-privilege defaults, strict `bubblewrap` + `seccomp` sandbox, prompt-injection provenance tracking (`marques.py`), editable *À décider* approval cards, and WebAuthn fingerprint confirmation for purchases.
+
+## 2b. The Workbench (Établi) — one isolated tent per project
+
+Implemented in `guilde/espaces.py`, `guilde/fils.py`, `guilde/equipe.py`, `guilde/orchestrateur.py`, `guilde/routines.py` and `guilde/web/statique/etabli.js`.
+
+- **Isolation**: one project = one Workbench tent next to the campfire, with per-agent context and a structured `fil_rouge` (goal, plan, decisions, next action; never summarized, rewritten at each compaction). No mixing between projects.
+- **Corkboard task board**: 3 columns — *À faire*, *En cours* (including blocked and in review), *Terminé* — served by `GET /api/fils/{fil}/etabli` and updated by agents through `tableau` / `maj_tache`.
+- **Shared workspace on disk** (structured spaces): `donnees/projets/<projet>/partage/` with `AGENTS.md` (generated from `espace.yaml`), `_shared/` (`entreprise.md`, `marque-et-voix.md`, `decisions.md`) and `<dossier>/CONTEXT.md` + deliverables.
+- **Creation**: 1 click ("+ Un établi", `POST /api/salons`) or via Forgeron (`forge_espace` + `forge_installer`, behind an approval card).
+- **Collaboration**: agents debate on the local model one turn at a time (two when the model fits entirely on the graphics card, three with an online AI) (persisted, prioritized SQLite queue: user > debate > background) with team tools `deleguer`, `passer_la_main`, `tableau`, `maj_tache`, `relire`, `relire_resultat`, `consulter_collegue`, `ecrire_a`, `maj_fil_rouge`, `reagir`, `prevenir_utilisateur`; salon routines where the facilitator concludes or answers `RIEN` silently.
+- **Anti-loop guardrails**: max 6 interventions per debate, 8 handoffs per task, 3 cascading delegations, token budget and deadline.
+- **Faithful visualization (`etabli.js`)**: nothing is random decoration — an agent walks to the board when a task changes column, a sheet passes hand to hand on a handoff, the writing agent writes while others listen, everything freezes in calm mode.
+
+## 3. Hardware Auto-Detection & Verified Local Model Catalog
+
+Implemented in `guilde/machine.py`, `guilde/catalogue.py`, `guilde/moteur_local.py`, `guilde/ia.py`, `guilde/etalonnage.py`.
+
+- **Automatic detection (`machine.py`)**: total/available RAM, CPU, NVIDIA/AMD/Intel GPU and free VRAM (Linux `/sys/class/drm`, Windows, Apple Silicon unified memory), GPU API (CUDA, Vulkan, Metal), disk type (SSD/HDD), plus optional benchmark (`/api/ia/etalonner`).
+- **Supported AI backends**:
+  - `llama.cpp` (`llama-server` downloaded and SHA-256 verified, managed directly by `MoteurLocal`)
+  - Ollama (and LM Studio)
+  - Any OpenAI-compatible API key (Claude, ChatGPT, Gemini, Grok, Mistral, etc.) with cost tracking (`tarifs.py`)
+  - Optional Claude reinforcement (`claude.py`, tool `demander_claude`)
+- **Pinned local catalog** (exact revision, file size, and SHA-256 verified at download; all Apache 2.0, tool calling, long context, vision `mmproj` included):
+  - `qwen35-petit`: **Qwen3.5 4B** (`Q4_K_M`, ~5 GB RAM+VRAM)
+  - `qwen35-moyen`: **Qwen3.5 9B** (`Q4_K_M`, ~8 GB RAM+VRAM)
+  - `gemma4`: **Gemma 4 12B** (`qat-q4_0`, ~10 GB RAM+VRAM)
+  - `qwen4-leger` / `qwen4-equilibre` / `qwen4-complet` / `qwen4-q6`: **Qwen4 35B A3B** (MoE, ~19–30 GB + ~11.5 GB read from disk as needed)
+  - `muse-glimmer-1.5-q4`: **Muse Glimmer 1.5 30B** (`UD-Q4_K_XL`, ~20 GB; recommended for 24 GB GPU or 32 GB+ Mac)
+- **1-click recommendation (`catalogue.choisir()`)**: suggests 2–3 options (Fast / Balanced / Best) for the detected machine, or recommends an API key below minimum local thresholds (< 7 GB usable RAM or < 6 GB free disk).
+
+## 4. The 14 Local Tool Families (Enabled Per Agent)
+
+1. `memoire`: `chercher_souvenirs`, `noter_souvenir`, `corriger_souvenir`, `marquer_perime`, `oublier_souvenir`, `chercher_conversations`, `maj_fil_rouge`, `proposer_lecon`, `proposer_identite`, `carnet`, `ecrire_compactage`.
+2. `equipe`: `annuaire`, `consulter_collegue`, `tableau`, `deleguer`, `passer_la_main`, `maj_tache`, `prevenir_utilisateur`, `reagir`, `ecrire_a`, `piece_lire`, `relire_resultat`.
+3. `fichiers`: shared folder (`lister_fichiers`, `lire_fichier`, `ecrire_fichier`, `supprimer_fichier`), reading of Excel, Word, PowerPoint, LibreOffice and PDF, `calculer` (exact maths), `creer_document` (Word, Excel, PDF), `remplir_pdf`, `transcrire` (local Whisper), `lire_image` (vision model, or PP-OCRv6 installed on request). Totals in tables are recalculated by the program, without AI.
+4. `systeme`: sandboxed terminal + PC file/clipboard tools (`terminal`, `pc_chercher`, `pc_lister`, `pc_deplacer`, `pc_lire`, `pc_ecrire`, `pc_presse_papiers`, `ouvrir_sur_pc`).
+5. `code`: git repository tools (`projet_ajouter`, `projet_lister`, `projet_lire`, `projet_chercher`, `projet_modifier`, `projet_ecrire`, `projet_commande`, `projet_sujet`, `projet_commit`, `projet_pr`, `demander_claude`).
+6. `mail`: IMAP/SMTP + Gmail OAuth (`mail_chercher`, `mail_lire`, `mail_trier`, `mail_brouillon`, `mail_envoyer`, `mail_corbeille`).
+7. `navigateur`: web search/reading + dedicated Manifest V3 Chrome extension (`extension/`) + learned skills (`web_chercher`, `web_lire`, `nav_*`, `competences`, `competence_lire`).
+8. `bureau`: Linux/Windows desktop control (`bureau_lire`, `bureau_voir`, `bureau_agir`, `bureau_guider`) + strictly on-demand live screen view `#/direct` (10 fps PipeWire Linux, 5 fps direct JPEG Windows, 1 fps Linux fallback, immediate cutoff on disconnect).
+9. `telephone`: Android companion app (Kotlin, source not in this repository yet), QR/code pairing, WebAuthn/fingerprint, Web Push, HTTPS remote access over Tailscale (`telephone_lire`, `telephone_voir`, `telephone_agir`).
+10. `applications` (MCP): `outils_externes`, `utiliser_outil` — local or remote MCP servers; 12 pre-referenced services in `connexions.py` (Notion, Todoist, Evernote, Dropbox, Cal.com, Canva, Airtable, ClickUp, monday, Miro, Linear, Jira/Confluence) + local auto-link with Forge (`guilde/web/liaison.py`).
+11. `3d`: `modeler_3d_local`, `visage_en_3d`, `pieces_imprimees`.
+12. `forgeron`: `forge_lire`, `forge_brouillon`, `forge_tester`, `forge_comparer`, `forge_installer`, `forge_espace`.
+13. `relecture`: `relire`.
+14. `aide`: `demander_outil`, `aide_outil`.
+
+- **Local voice**: live Whisper dictation (`guilde/dictee_direct.py`) and text-to-speech (`guilde/voix.py`).
+
+## 5. 5-Layer Memory & Routines
+
+- **Memory (`guilde/memoire/`, `guilde/consolidation.py`)**: stored in an internal git repository (`depot.py`, every change reversible; `guilde.sqlite` is a rebuildable search index outside git):
+  1. `identite` (`identite.jsonl` per agent + team, user-validated)
+  2. `carnet` (private or publishable working notes)
+  3. `souvenirs` (append-only `.jsonl` with timestamps/sources; never deleted, marked `perime_le` / `remplace_par` / `range_le`)
+  4. `lecons` (agent proposals approved, edited, or rejected by the user)
+  5. `fil_rouge` (structured YAML never summarized)
+  - Plus "sleep" consolidation (deduplication, contradiction checks, counters, daily summary).
+- **Routines (`guilde/routines.py`, `guilde/pages.py`)**: configured in `donnees/routines.yaml`, triggered on schedule or events (`tache_terminee`, `tache_bloquee`, `fichier:<path>`, `webhook`, watched `page:<url>`), assignable to an agent or a room; `RIEN` response produces complete silence.
+
+## 6. Security Model
+
+- **Least privilege**: no mailbox, MCP server, git repository, or browser access is granted to agents by default.
+- **Per-agent autonomy**: `Prudent` (default), `Équilibré`, or `Autonome`.
+- **Approval cards (*À décider*)**: required before sensitive actions (`supprimer_fichier`, `mail_envoyer`, `mail_corbeille`, `forge_installer`, `demander_outil`, browser purchases/posts, phone actions). No "always allow" option is permitted for `mail_envoyer`, `telephone_agir`, `demander_outil`, `reviser_outils`, `installer_outil`, `modeler_3d_local`. WebAuthn fingerprint confirmation is required for purchases.
+- **Strict sandbox (`guilde/bac.py`, `guilde/enclos.py`)**: `bubblewrap` + `seccomp` filter (blocks `VSOCK`, `io_uring`, foreign architectures) + HTTP/HTTPS relay blocking `localhost` and LAN; WSL 2 + `bubblewrap` on Windows; no silent fallback.
+- **Prompt-injection tracking (`guilde/marques.py`)**: `BRUT` / `DERIVE` / `0` provenance propagated to email, web, and attachment content; disables "always allow" rules while a thread remains tainted.
+
+## 7. Architecture & UI
+
+- **Backend**: Python >= 3.12, FastAPI, uvicorn, HTTP + SSE real-time events, SQLite + YAML/JSONL in `donnees/`, global Stop/Resume, automatic context compaction, crash recovery.
+- **Frontend**: zero-dependency native HTML/CSS/JS (`guilde/web/statique/`), zero external fonts, installable PWA, dark glass + amber theme, dedicated mobile hub (`<= 799 px`), calm mode.
+- **Desktop wrapper**: Tauri (Rust) in `bureau/` (WebView2 on Windows, WebKitGTK on Linux).
+- **Avatars**: homegrown WebGL 3D/4D engine (`avatars3d.js`, < 48 KB, zero dependencies), 100% original assets reacting only to real agent states.
+- **Sounds**: Web Audio synthesis + 5 CC0 Freesound `.ogg` files in `guilde/web/statique/sons/` (documented in [docs/SONS.md](docs/SONS.md) and [COMPOSANTS.md](COMPOSANTS.md)).
+- **Packaging**: Windows `.exe` (NSIS), Linux `.deb` and AppImage (`construction/`), automated leak check (`construction/controle.py`).
+
+## 8. Requirements, Installation & Honest Limitations
+
+- **Installers**: Windows 10/11 64-bit (`Flamou-installation.exe`, unsigned), Linux 64-bit (`flamou.deb` for Ubuntu 24.04+/Debian 13/Mint 22+, `Flamou.AppImage` for other distros), each with `.sha256`.
+- **Minimum local AI hardware**: >= 8 GB RAM (~7 GB usable) and >= 6 GB free disk for `Qwen3.5 4B`; 8–24 GB VRAM GPU or 32–64 GB RAM recommended for `Qwen4 35B A3B` / `Muse Glimmer 30B`; API-key mode works below local thresholds.
+- **Honest limitations**:
+  - Beta tested mainly on Linux (Ubuntu) and Windows 11 VM; local on-PC AI not yet tested on real Windows GPU hardware; Windows 10 untested.
+  - macOS Metal detected in code but untested on real hardware and without a sandbox; no ARM builds.
+  - 12 pre-referenced MCP connectors verified for endpoints/OAuth, not all end-to-end tested with live accounts.
+  - Large MoE models (`Qwen4 35B`) need 30–50 GB free disk; SSD recommended.
+  - Linux live screen without PipeWire/ScreenCast falls back to 1 fps.
+  - `marques.py` no longer flags a rephrased instruction surviving 2 context compactions.
+  - No external security audit yet, opt-in signed in-app updates (no automatic rollback for the .deb); the English translation is recent and a few rare messages may still appear in French.
+
+## 9. Canonical Links
+
+- [README (EN)](README.md) · [README (FR)](README.fr.md) · [Documentation index](docs/README.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Security](SECURITY.md) · [Components & Licenses](COMPOSANTS.md)
+- [Recommended Models](docs/MODELES-CONSEILLES.md) · [Beta Guide](docs/BETA.md) · [Windows Test Scope](docs/ESSAIS-WINDOWS.md)
+- [Tailscale](docs/TAILSCALE.md) · [Phone](docs/TELEPHONE.md) · [Voice](docs/VOIX.md) · [Live Dictation](docs/DICTEE-DIRECT.md) · [Sounds](docs/SONS.md)
+- [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)

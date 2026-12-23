@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Une faille de sécurité / A security flaw
+    url: https://github.com/flamou-app/flamou/security/policy
+    about: En privé, jamais dans une issue publique. Privately, never in a public issue.
+  - name: Documentation
+    url: https://github.com/flamou-app/flamou/blob/main/docs/README.md
+    about: Installer, choisir un modèle, comprendre le code. Install, choose a model, read about the code.
