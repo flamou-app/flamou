@@ -7,7 +7,7 @@ exactement là où l'utilisateur s'était arrêté.
 
 from typing import Callable
 
-from . import catalogue, etalonnage, machine as pc, mise_a_jour, systeme
+from . import catalogue, etalonnage, galerie, machine as pc, mise_a_jour, systeme
 from .app import se_presenter
 from .web.acces import assurer_jeton_overlay
 
@@ -306,15 +306,18 @@ def question(g, etape: str) -> dict:
         "etape": "agent",
         "type_saisie": "action",
         "humeur_feu": "content",
-        "replique_feu": "Tout est prêt ! Le Forgeron t'attend pour créer ton premier agent sur mesure.",
+        "replique_feu": "Je suis le Forgeron. C'est moi qui fabrique tes agents. De quoi as-tu besoin ?",
         "passable": True,
         "defaut": rep.get("agent") or "forgeron",
         "choix": [
-            {"id": "forgeron", "libelle": "Ouvrir le Forgeron",
-             "detail": "Il façonne tes agents selon tes besoins, en discutant simplement.",
+            {"id": "forgeron", "libelle": "Demander au Forgeron",
+             "detail": "Il te pose quelques questions, fabrique l'agent, l'essaie, puis te le montre.",
              "conseille": True, "badge": "Recommandé"},
+            {"id": "galerie", "libelle": "Prendre un agent déjà forgé",
+             "detail": "Des agents tout prêts, à ajouter en un clic.",
+             "conseille": False, "badge": "Optionnel"},
             {"id": "plus_tard", "libelle": "Découvrir le campement d'abord",
-             "detail": "Tu retrouveras le Forgeron dans la forge à tout moment.",
+             "detail": "Flamou et le Forgeron t'y attendent.",
              "conseille": False, "badge": "Optionnel"},
         ],
         "details_techniques": None,
@@ -443,8 +446,10 @@ def repondre(g, etape: str, corps: dict, emettre: Callable[[dict], None] = lambd
 
     elif etape == "agent":
         val = str(choix or "forgeron")
+        if val not in ("forgeron", "galerie", "plus_tard"):
+            raise ValueError("choix inconnu")
         d["reponses"]["agent"] = val
-        replique = ("Direction la forge : le Forgeron t'attend !" if val == "forgeron"
+        replique = ("Direction la forge : le Forgeron t'attend !" if val != "plus_tard"
                     else "Bienvenue au campement, bonne découverte !")
 
     d["etapes"][etape] = "fait"
@@ -500,8 +505,12 @@ def resume(g) -> dict:
 
 
 def terminer(g) -> dict:
-    """POST /api/bienvenue/terminer — marque le parcours comme terminé (idempotent)."""
+    """POST /api/bienvenue/terminer — marque le parcours comme terminé (idempotent) et réunit l'équipe de base.
+
+    Refait plus tard, le parcours ne ramène pas un agent que l'utilisateur a retiré, sauf s'il n'en reste aucun."""
     d = _charger(g)
+    if not d["termine"] or not g.equipe.agents():
+        galerie.equipe_de_base(g)
     d["termine"] = True
     _sauver(g, d)
     return {"ok": True, "termine": True}

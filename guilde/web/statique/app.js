@@ -4932,7 +4932,10 @@ async function demarrer() {
     await chargerLangue(E.moi.langue_definie, { memoriser: true, notifier: false });
   }
   if (E.moi.verrouille) { $("#arret").hidden = false; pageVerrou(); return affichee(); }
-  const premier = !(await api("/api/agents")).agents.length;             // rien d'installé : trois écrans, puis le feu
+  let premier = !(await api("/api/agents")).agents.length;               // rien d'installé : la configuration, puis le feu
+  if (premier && (await api("/api/bienvenue/etat").catch(() => null))?.termine) {      // déjà configuré : on ne recommence pas, l'équipe de base revient
+    await api("/api/bienvenue/terminer", { methode: "POST" }).then(() => { premier = false; }).catch(() => {});
+  }
   if (!premier) for (const q of ["#menu", "#cote", "#arret"]) $(q).hidden = false;
   montrerMoi();
   appliquerEtat(await api("/api/etat"));

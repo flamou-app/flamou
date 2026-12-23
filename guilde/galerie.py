@@ -53,6 +53,24 @@ def preparer_forgeron(g) -> None:
         g.equipe.regler_etat("forgeron", "actif")
 
 
+def equipe_de_base(g) -> list[str]:
+    """Flamou (majordome) et le Forgeron sont là d'office. N'ajoute que ceux qui manquent, sans toucher à un agent en pause."""
+    manquants = [m for m in ("majordome", "forgeron") if m not in g.equipe.agents()]
+    for modele in manquants:
+        installer_modele(g.cfg.donnees, modele)
+    _profil_vide(g)
+    if manquants:
+        g.depot.enregistrer("installation de l'équipe de base")
+    return manquants
+
+
+def _profil_vide(g) -> None:
+    profil = g.cfg.donnees / "moi" / "profil.md"
+    if not profil.exists():
+        profil.parent.mkdir(parents=True, exist_ok=True)
+        profil.write_text("", encoding="utf-8")
+
+
 def _nom_libre(g, nom: str, sauf: str = "") -> str:
     nom = " ".join((nom or "").split())[:30].strip()
     if not re.fullmatch(r"[\w][\w '’.-]*", nom):
@@ -102,10 +120,7 @@ def creer(g, modele: str, nom: str = "") -> str:
     if nom != meta["nom"]:
         nommer(dossier, nom)
     preparer_forgeron(g)
-    profil = g.cfg.donnees / "moi" / "profil.md"
-    if not profil.exists():
-        profil.parent.mkdir(parents=True, exist_ok=True)
-        profil.write_text("", encoding="utf-8")
+    _profil_vide(g)
     g.depot.enregistrer(f"utilisateur : nouvel agent {id_}")
     return id_
 
@@ -117,5 +132,5 @@ def decrire(g, besoin: str) -> str:
         raise ValueError("décris en une phrase ou deux ce que cet agent doit faire")
     preparer_forgeron(g)
     fil = g.fils.obtenir("prive:forgeron").id
-    g.equipe.publier(fil, "utilisateur", f"J'ai besoin d'un nouvel agent : {besoin[:2000]}")
+    g.equipe.publier(fil, "utilisateur", i18n.t("galerie.besoin", g.reglages.langue(), besoin=besoin[:2000]))
     return fil

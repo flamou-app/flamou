@@ -65,6 +65,6 @@ def test_css_place_avant_telephone_android_et_mode_calme_respecte():
     for regle in (".bandeau-http", ".pc-seulement-reglages", ".reglages-pc-avance", ".curseur-sons", "body.moins-animations", "prefers-reduced-motion: reduce"):
         assert regle in bloc
     sw = lire("sw.js")
-    assert 'const CACHE = "guilde-v116";' in sw
+    assert 'const CACHE = "guilde-v118";' in sw
     html = lire("index.html")
     assert html.count('src="/s/flamou-avatar.svg"') == 2

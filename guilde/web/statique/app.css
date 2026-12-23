@@ -2146,7 +2146,29 @@ dialog.pp-modale-tel #modale-corps > .actions .bouton {
   display: flex; flex-direction: column; gap: 3px;
 }
 .pp-resume-puce span { font-size: 12px; color: var(--tres-doux); }
-.pp-resume-puce b { font-size: 14px; color: var(--texte); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-resume-puce b { font-size: 14px; color: var(--texte); font-weight: 600; overflow-wrap: anywhere; }
+
+/* Dernière étape : le Forgeron demande de quoi on a besoin */
+.pp-explique { margin: 0; font-size: 15.5px; line-height: 1.5; color: #C7C0C6; }
+.pp-champ textarea {
+  width: 100%; min-height: 76px; padding: 14px 16px; font: inherit; font-size: 17px; line-height: 1.4; resize: vertical;
+  background: #0D111D; border: 1px solid rgba(255, 232, 205, .15); border-radius: 12px; color: var(--texte);
+}
+.pp-champ textarea:focus { border-color: rgba(255, 176, 58, .75); outline: none; }
+.pp-exemples { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-exemples button {
+  font: inherit; font-size: 14.5px; min-height: 40px; padding: 0 15px; border-radius: 99px; cursor: pointer;
+  color: var(--texte); background: #1A2032; border: 1px solid rgba(255, 232, 205, .14);
+}
+.pp-exemples button:hover { border-color: rgba(255, 176, 58, .6); }
+.pp-note { margin: 0; font-size: 14.5px; line-height: 1.45; color: #C7C0C6; }
+.pp-note-ia:empty { display: none; }
+.pp-note-ia { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px; padding: 12px 14px; border-radius: 12px; background: #0F1421; border: 1px solid rgba(255, 176, 58, .3); }
+.pp-note-ia .pp-note { flex: 1 1 220px; }
+.pp-note-ia .bouton { min-height: 40px; padding: 0 14px; font-size: 14.5px; }
+.pp-autres { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-autres .bouton { min-height: 42px; padding: 0 14px; font-size: 14.5px; border: 1px solid rgba(255, 232, 205, .14); border-radius: 12px; }
+.pp-details .pp-resume-grille { margin-top: 12px; }
 
 /* Boutons d'action collés dans le flux de la carte */
 .pp-actions {
