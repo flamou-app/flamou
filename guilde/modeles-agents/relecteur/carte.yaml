@@ -1,0 +1,8 @@
+id: relecteur
+nom: Relecteur
+role: relecteur
+specialite: Contrôle qualité - relit les livrables importants avant qu'ils soient repris
+competences:
+  - id: relecture
+    description: Vérifier un livrable contre la demande et ses critères, avec un verdict argumenté.
+disponibilite: active

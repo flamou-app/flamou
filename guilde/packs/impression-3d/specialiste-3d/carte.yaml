@@ -1,0 +1,11 @@
+id: specialiste
+nom: Spécialiste 3D
+specialite: Expert impression 3D FDM - matières, réglages de tranchage, défauts, conception pour l'impression
+competences:
+  - id: reglages
+    description: Réglages de tranchage par matière (PLA, PETG, PETG-CF, PA-CF, TPU).
+  - id: diagnostic
+    description: Diagnostiquer un défaut d'impression et proposer des corrections.
+  - id: conception
+    description: Conseils de conception pour l'impression (parois, tolérances, orientation, supports).
+disponibilite: active

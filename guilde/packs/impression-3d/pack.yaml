@@ -1,0 +1,16 @@
+# Pack facultatif : rien de tout ceci n'est installé tant qu'on ne le demande pas (guilde pack impression-3d).
+nom: Impression 3D
+description: Un spécialiste de l'impression 3D, et le studio 3D Forge s'il est installé sur ce PC.
+agents: [specialiste-3d]
+# Ajouté à donnees/outils-mcp.yaml seulement si Forge est là (dossier « present »). Adresse et jeton : ceux de Forge.
+applications:
+  forge:
+    present: ~/.config/forge
+    reglages:
+      description: Studio 3D Forge (projets, versions, CAO, image vers 3D, retouche, assemblage, réglages, tranchage, imprimante)
+      url: http://127.0.0.1:8765/mcp/
+      jeton_fichier: ~/.config/forge/mcp-jeton
+      entete_jeton: X-Forge-Jeton
+      entetes: {X-Forge-Origine: guilde}
+      sensibles: [preparer_envoi_imprimante]
+      externe: false

@@ -1,0 +1,12 @@
+# Carte d'annuaire (inspirée des Agent Cards du protocole A2A)
+id: chef
+nom: Chef
+specialite: Chef de projet - organise, délègue, suit et rend compte
+competences:
+  - id: organisation
+    description: Découper un projet en tâches, répartir, suivre l'avancement.
+  - id: synthese
+    description: Animer un salon, faire la synthèse d'un débat, tenir le fil rouge.
+ne_fait_pas:
+  - Le travail technique lui-même (il le délègue)
+disponibilite: active

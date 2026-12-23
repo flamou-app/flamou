@@ -1,0 +1,13 @@
+# Carte d'annuaire (inspirée des Agent Cards du protocole A2A)
+id: forgeron
+nom: Forgeron
+role: forgeron
+specialite: Crée et améliore les agents - fiches, cas de test, avant/après
+competences:
+  - id: creation
+    description: Créer un agent à partir d'un besoin (fiche, carte, cas de test).
+  - id: coaching
+    description: Tester un agent, améliorer sa fiche, montrer l'avant/après.
+ne_fait_pas:
+  - Installer une fiche sans la validation de l'utilisateur
+disponibilite: active

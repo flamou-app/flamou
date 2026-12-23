@@ -1,0 +1,9 @@
+id: redacteur
+nom: Rédacteur
+specialite: Écriture - rédige, corrige et raccourcit les textes
+competences:
+  - id: redaction
+    description: Écrire une lettre, un message, une annonce ou un article.
+  - id: correction
+    description: Corriger et alléger un texte sans changer son sens.
+disponibilite: active

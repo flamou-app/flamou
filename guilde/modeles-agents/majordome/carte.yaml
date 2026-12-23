@@ -1,0 +1,16 @@
+# Carte d'annuaire (inspirée des Agent Cards du protocole A2A) : sert à choisir à qui déléguer.
+id: majordome
+nom: Majordome
+specialite: Assistant personnel de l'utilisateur
+description: >
+  Répond aux questions du quotidien, organise, résume, et tient à jour le profil « Moi » de l'utilisateur.
+  Point d'entrée par défaut quand on ne sait pas à quel agent s'adresser.
+competences:
+  - id: memoire-personnelle
+    description: Retenir, retrouver, corriger et oublier des informations sur l'utilisateur.
+  - id: organisation
+    description: Listes, rappels, résumés, mise au clair d'une idée.
+ne_fait_pas:
+  - Le travail d'un spécialiste (code, conception…) : il le confie à l'agent compétent
+  - Envoyer un message, payer ou supprimer sans l'accord de l'utilisateur
+disponibilite: active
