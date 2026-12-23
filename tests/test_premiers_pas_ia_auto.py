@@ -1,6 +1,7 @@
 """Essais du parcours de premiers pas sans IA, de la recommandation multi-configs et de l'étalonnage éclair."""
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -445,5 +446,44 @@ def test_catalogue_muse_glimmer_et_recommandation(tmp_path, monkeypatch, faux):
         args = g.ia.arguments(modele)
         assert "-np" not in args
         assert "--mmproj" in args
+    finally:
+        g.fermer()
+
+
+def test_fin_du_parcours_flamou_et_le_forgeron_sont_la(tmp_path, faux):
+    """Quel que soit le choix final, le campement n'est jamais vide. Un agent retiré plus tard ne revient pas tout seul."""
+    g = ouvrir(Config(donnees=tmp_path / "donnees", url_llm="http://127.0.0.1:9"), llm=faux)
+    try:
+        app = creer_app(g, None, {"testserver", "127.0.0.1"})
+        with TestClient(app) as client:
+            appairer(client, g)
+            assert g.equipe.agents() == []
+            q = client.get("/api/bienvenue/question/agent").json()
+            assert [c["id"] for c in q["choix"]] == ["forgeron", "galerie", "plus_tard"]
+            assert client.post("/api/bienvenue/question/agent", json={"choix": "autre"}, headers=H).status_code == 400
+            client.post("/api/bienvenue/question/agent", json={"choix": "plus_tard"}, headers=H)
+            client.post("/api/bienvenue/terminer", headers=H)
+            assert set(g.equipe.agents()) == {"majordome", "forgeron"}
+
+            shutil.rmtree(g.cfg.donnees / "agents" / "majordome")
+            client.post("/api/bienvenue/terminer", headers=H)
+            assert g.equipe.agents() == ["forgeron"]
+
+            # Une ancienne installation, configurée mais sans aucun agent, est réparée.
+            shutil.rmtree(g.cfg.donnees / "agents" / "forgeron")
+            client.post("/api/bienvenue/terminer", headers=H)
+            assert set(g.equipe.agents()) == {"majordome", "forgeron"}
+    finally:
+        g.fermer()
+
+
+def test_demande_au_forgeron_dans_la_langue_choisie(tmp_path, faux):
+    from guilde import galerie
+    g = ouvrir(Config(donnees=tmp_path / "donnees", url_llm="http://127.0.0.1:9"), llm=faux)
+    try:
+        for langue, debut in (("en", "I need a new agent: "), ("fr", "J'ai besoin d'un nouvel agent : ")):
+            g.reglages.regler_langue(langue)
+            fil = galerie.decrire(g, "Trier {mes} mails")
+            assert g.base.un("SELECT * FROM journal WHERE fil=? ORDER BY id DESC", (fil,))["texte"] == debut + "Trier {mes} mails"
     finally:
         g.fermer()

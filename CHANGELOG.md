@@ -4,6 +4,21 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
+## [0.1.0-beta.2] — 23 décembre 2026
+
+### Modifié
+- **Dernière étape du premier lancement** : le Forgeron se présente et on lui écrit directement ce que doit faire le premier agent, avec trois exemples. On peut aussi prendre un agent déjà forgé, ou découvrir le campement d'abord.
+- **Flamou et le Forgeron sont là d'office** : à la fin de la configuration, le campement n'est plus vide.
+
+### Ajouté
+- **L'état de ton IA sur le dernier écran** : le pourcentage pendant le téléchargement ou, si elle n'est pas encore branchée, un bouton « Brancher mon IA » qui garde ta demande et ouvre les réglages de l'IA.
+
+### Corrigé
+- La configuration terminée ne recommence plus quand la page est rechargée.
+- Une installation de la bêta 1 restée sans aucun agent retrouve Flamou et le Forgeron.
+- La demande envoyée au Forgeron part dans la langue choisie.
+- Le résumé des réglages n'affiche plus d'identifiant technique.
+
 ## [0.1.0-beta.1] — 23 décembre 2026
 
 Première version publique (bêta).

@@ -39,7 +39,7 @@ export function parcours(o) {
     mises_a_jour: "Être prévenu des nouveautés",
     telephone: "Piloter depuis ton téléphone",
     etalonnage: "Vérifier la vitesse",
-    agent: "Ton espace est prêt",
+    agent: "Ton premier agent",
   };
 
   const CLE_BROUILLON = "flamou.brouillon-toi";       // ce qui est déjà écrit à l'étape « toi », gardé quand la langue change
@@ -314,6 +314,7 @@ export function parcours(o) {
   }
 
   function majZoneTelechargement() {
+    majNoteIA();
     const zonePilule = $("#pp-zone-pilule");
     if (zonePilule) zonePilule.innerHTML = piluleIAHtml();
     const zoneBandeau = $("#pp-zone-telechargement");
@@ -642,12 +643,12 @@ export function parcours(o) {
   function blocResumeHtml() {
     const r = P.resume;
     if (!r) return "";
-    const voixTxt = r.voix?.actif ? `${t("parcours.x.active", "Active ({a})", { a: r.voix.modele || "locale" })}` : t("parcours.x.desactivee", "Désactivée");
+    const voixTxt = r.voix?.actif ? `${t("parcours.x.active_2", "Activé")}` : t("parcours.x.desactivee", "Désactivée");
     const ctrlMap = { prudent: t("parcours.x.validation_avant_action", "Validation avant action"), equilibre: t("parcours.x.libre_dans_son_dossier", "Libre dans son dossier"), autonome: t("parcours.x.autonomes_sur_le_pc", "Autonomes sur le PC"), overlay_seul: t("parcours.x.observation_seule", "Observation seule") };
     const ctrlTxt = ctrlMap[r.controle?.mode] || r.controle?.mode || t("rc.prudent", "Prudent");
     const items = [
       [t("app.sec.profil", "Profil"), r.utilisateur?.nom || t("nav.toi", "Toi")],
-      [t("parcours.x.moteur_ia", "Moteur IA"), r.ia?.choix_nom || r.ia?.choix || t("parcours.x.configure", "Configuré")],
+      [t("parcours.x.moteur_ia", "Moteur IA"), r.ia?.choix_nom || NOM_IA[r.ia?.choix] || t("parcours.x.configure", "Configuré")],
       [t("parcours.x.dictee_vocale", "Dictée vocale"), voixTxt],
       [t("parcours.x.controle_pc", "Contrôle PC"), ctrlTxt],
       [t("parcours.x.demarrage_auto", "Démarrage auto"), r.demarrage ? t("parcours.x.active_2", "Activé") : t("parcours.x.manuel", "Manuel")],
@@ -657,6 +658,40 @@ export function parcours(o) {
     return `<div class="pp-resume-grille">
       ${items.map(([k, v]) => `<div class="pp-resume-puce"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}
     </div>`;
+  }
+
+  const EXEMPLES_PREMIER = [t("parcours.agent.ex_mails", "Trier mes mails"), t("parcours.agent.ex_recherches", "Faire des recherches"), t("parcours.agent.ex_textes", "Écrire mes textes")];
+  const NOM_IA = { reseau: t("parcours.agent.ia_reseau", "IA déjà installée"), cle: t("parcours.agent.ia_cle", "IA en ligne (clé)"), multi_modeles_legers: t("parcours.agent.ia_duo", "Duo léger") };
+
+  // Sans IA, le Forgeron ne peut pas répondre : dire s'il suffit d'attendre, ou s'il reste quelque chose à faire.
+  function noteIAHtml() {
+    const info = infosTelechargement(), st = P.etat?.ia_statut || "aucune";
+    if (info?.etat === "en_cours") return `<p class="pp-note">${esc(t("parcours.agent.ia_arrive", "Ton IA se télécharge ({a} %). Le Forgeron te répondra dès qu'elle sera prête.", { a: info.pct }))}</p>`;
+    if (st === "prete" || st === "etalonnage") return "";
+    const texte = st === "erreur" || info?.etat === "erreur"
+      ? t("parcours.agent.ia_souci", "Ton IA a rencontré un souci. Le Forgeron te répondra une fois que ce sera réglé.")
+      : t("parcours.agent.ia_a_brancher", "Il reste à brancher ton IA pour que le Forgeron puisse te répondre.");
+    const reprise = info?.etat === "erreur" && info.id;          // le bandeau du haut propose déjà « Réessayer »
+    return `<p class="pp-note">${esc(texte)}</p>${reprise ? "" : `<button type="button" class="bouton" data-action="pp-brancher">${esc(t("parcours.agent.brancher", "Brancher mon IA"))}</button>`}`;
+  }
+
+  function majNoteIA() {
+    const n = $("#pp-note-ia"); if (!n) return;
+    const h = noteIAHtml();
+    if (n.dataset.vu !== h) { n.dataset.vu = h; n.innerHTML = h; }
+  }
+
+  function blocPremierAgentHtml() {
+    return `<p class="pp-explique">${esc(t("parcours.agent.explique", "Un agent est un assistant spécialisé, avec son métier et ses outils. Dis avec tes mots ce qu'il doit faire. Je te pose quelques questions, je le fabrique, je l'essaie, puis je te le montre."))}</p>
+      <form class="pp-form" id="pp-form-agent"><div class="pp-champ">
+        <label for="pp-besoin">${esc(t("parcours.agent.label", "Que doit faire ton premier agent ?"))}</label>
+        <textarea id="pp-besoin" rows="2" maxlength="2000" placeholder="${esc(t("parcours.agent.placeholder", "Ex. Trier mes mails et préparer les réponses"))}">${esc(P.besoin || "")}</textarea>
+      </div></form>
+      <div class="pp-exemples" role="group" aria-label="${esc(t("parcours.agent.exemples", "Exemples"))}">${EXEMPLES_PREMIER.map((x) => `<button type="button" data-action="pp-exemple">${esc(x)}</button>`).join("")}</div>
+      <div id="pp-note-ia" class="pp-note-ia">${noteIAHtml()}</div>
+      <div class="pp-autres"><button type="button" class="bouton lien-discret" data-action="pp-terminer" data-choix="galerie">${esc(t("parcours.agent.deja_forge", "Prendre un agent déjà forgé"))}</button>
+        <button type="button" class="bouton lien-discret" data-action="pp-terminer" data-choix="plus_tard">${esc(t("parcours.agent.campement", "Découvrir le campement d'abord"))}</button></div>
+      <details class="pp-details"><summary>${esc(t("parcours.agent.reglages", "Tes réglages"))}</summary>${blocResumeHtml()}</details>`;
   }
 
   function dessinerParcours(repliqueOverride = null, humeurOverride = null) {
@@ -706,9 +741,8 @@ export function parcours(o) {
       const labelEtalon = enDLEtalon ? t("parcours.continuer_sans_attendre", "Continuer sans attendre") : (etOk ? t("parcours.continuer", "Continuer") : t("parcours.passer_suite", "Passer à la suite"));
       boutonPrincipal = `<button type="button" class="bouton${etOk || enDLEtalon ? " principal" : ""} pp-btn-principal" data-action="pp-valider">${labelEtalon}</button>`;
     } else if (q.etape === "agent") {
-      corps = `${blocResumeHtml()}${cartesChoixHtml(q.choix, P.choix, false, q.etape)}`;
-      const labelFin = P.choix === "plus_tard" ? t("parcours.aller_campement", "Aller au campement") : t("parcours.ouvrir_forgeron", "Ouvrir le Forgeron");
-      boutonPrincipal = `<button type="button" class="bouton principal pp-btn-principal" data-action="pp-terminer">${labelFin}</button>`;
+      corps = blocPremierAgentHtml();
+      boutonPrincipal = `<button type="submit" class="bouton principal pp-btn-principal" form="pp-form-agent">${esc(t("parcours.creer.demander_forgeron", "Demander au Forgeron"))}</button>`;
     } else {
       corps = `${cartesChoixHtml(choixFiltres(q.etape, q.choix), P.choix, false, q.etape)}`;
     }
@@ -756,6 +790,18 @@ export function parcours(o) {
     if (q.etape !== "agent") animerFlamouCampement(humeur);
     else monterForgeron3D();
 
+    if (q.etape === "agent") {
+      const zone = $("#pp-besoin");
+      zone.addEventListener("input", () => { P.besoin = zone.value; });
+      zone.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#pp-form-agent").requestSubmit(); } });
+      $("#pp-form-agent").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const besoin = zone.value.trim();
+        if (besoin.length < 8) { zone.focus(); return toast(t("parcours.agent.trop_court", "Dis en quelques mots ce que cet agent doit faire.")); }
+        await envoyerReponse({ choix: "forgeron" }, $(".pp-btn-principal"), { terminerApres: true, besoin });
+      });
+      if (matchMedia("(pointer: fine)").matches) zone.focus();
+    }
     if (q.etape === "toi") {
       $("#pp-langue")?.addEventListener("change", (e) => {
         garderBrouillon({ nom: $("#pp-nom")?.value ?? "", adresse: $("#pp-adresse .actif")?.dataset.valeur || "tu", pronoms: $("#pp-pronoms")?.value ?? "" });
@@ -862,7 +908,7 @@ export function parcours(o) {
     genererQrAppairageTel();
   }
 
-  async function envoyerReponse(corps, el, { terminerApres = false } = {}) {
+  async function envoyerReponse(corps, el, { terminerApres = false, besoin = "", versIA = false } = {}) {
     await occuper(el, t("app.appairage.instant", "Un instant…"), async () => {
       const r = await api(`/api/bienvenue/question/${encodeURIComponent(P.etape)}`, { methode: "POST", corps });
       if (P.etape === "toi") {
@@ -872,7 +918,16 @@ export function parcours(o) {
       gererPollingIA();
       if (terminerApres) {
         if (!P.apercu) await api("/api/bienvenue/terminer", { methode: "POST" });
-        const cible = corps.choix === "plus_tard" ? "#/fils" : "#/creer-agent";
+        let cible = corps.choix === "galerie" ? "#/creer-agent" : "#/fils";
+        if (besoin && !P.apercu) {
+          try { cible = `#/fil/${encodeURIComponent((await api("/api/agents/decrire", { methode: "POST", corps: { besoin } })).fil)}`; }
+          catch (er) { cible = "#/creer-agent"; erreur(er); }
+        }
+        if (versIA) {
+          cible = "#/plus/intelligence";
+          if (besoin) toast(t("parcours.agent.gardee", "Ta demande est gardée : le Forgeron y répondra dès que ton IA sera branchée."));
+        }
+        P.besoin = "";
         await quitterParcours(cible);
         return;
       }
@@ -984,12 +1039,12 @@ export function parcours(o) {
     const { modeles } = await api("/api/galerie");
     P.modeles = modeles;
     const forgeron = E.agents.forgeron;
-    $("#vue").innerHTML = `<div class="page"><div class="besoin">${forgeron ? av("agent:forgeron", 96) : ico("etincelle", 60)}<div><h3>${esc(t("parcours.creer.dis_ce_quil_faut", "Dis ce qu'il te faut"))}</h3>
-        <p>${esc(t("parcours.creer.intro", "Le Forgeron te pose quelques questions, fabrique l'agent, l'essaie, puis te le montre avant de l'installer."))}</p>
+    $("#vue").innerHTML = `<div class="page"><div class="besoin">${forgeron ? av("agent:forgeron", 96) : avatar(FORGERON_OFFICIEL, "repos", 96)}<div><h3>${esc(t("parcours.creer.dis_ce_quil_faut", "Je suis le Forgeron. De quoi as-tu besoin ?"))}</h3>
+        <p>${esc(t("parcours.creer.intro", "Un agent est un assistant spécialisé. Dis ce qu'il doit faire : je te pose quelques questions, je le fabrique, je l'essaie, puis je te le montre avant de l'installer."))}</p>
         <form class="saisie" id="besoin"><textarea rows="1" id="besoin-texte" maxlength="2000" aria-label="${esc(t("parcours.creer.besoin_aria", "Ce que l'agent doit faire"))}" placeholder="${esc(t("parcours.creer.besoin_placeholder", "Un agent qui…"))}"></textarea>
           <button class="rond envoyer" aria-label="${esc(t("parcours.creer.demander_forgeron", "Demander au Forgeron"))}">${ico("envoyer", 20)}</button></form>
         <div class="bande-exemples"><button type="button" class="fleche g" aria-label="${t("parcours.x.exemples_precedents", "Exemples précédents")}" hidden>‹</button><div class="exemples">${EXEMPLES.map((x) => `<button type="button" data-action="besoin-exemple">${esc(x)}</button>`).join("")}</div><button type="button" class="fleche d" aria-label="${t("parcours.x.exemples_suivants", "Exemples suivants")}">›</button></div></div></div>
-      <h2>${esc(t("parcours.creer.ou_pret", "Ou prends un agent tout prêt"))}</h2><div class="galerie">${[...modeles].sort((a, b) => a.present - b.present).map((m) => `<button class="modele${m.present ? " la" : ""}" data-action="modele-voir" data-modele="${m.modele}">
+      <h2>${esc(t("parcours.creer.ou_pret", "Ou prends un agent déjà forgé"))}</h2><div class="galerie">${[...modeles].sort((a, b) => a.present - b.present).map((m) => `<button class="modele${m.present ? " la" : ""}" data-action="modele-voir" data-modele="${m.modele}">
         ${dessin(m, 76)}<b>${esc(m.nom)}</b><small>${esc(m.quoi)}</small>${m.present ? `<span class="etiquette">${esc(t("parcours.creer.deja_equipe", "Déjà dans l'équipe"))}</span>` : ""}</button>`).join("")}</div></div>`;
     const z = $("#besoin-texte"), f = $("#besoin");
     o.zoneQuiGrandit(z, f); bandeExemples($(".bande-exemples"));
@@ -1279,9 +1334,6 @@ export function parcours(o) {
           const estLocal = d.id && !["cle", "reseau"].includes(d.id);
           btn.textContent = estLocal && !P.apercu ? t("parcours.choisir_fond", "Choisir et préparer en fond") : t("parcours.valider_choix", "Valider ce choix");
         }
-      } else if (P.etape === "agent") {
-        const btn = $(".pp-btn-principal");
-        if (btn) btn.textContent = d.id === "plus_tard" ? t("parcours.aller_campement", "Aller au campement") : t("parcours.ouvrir_forgeron", "Ouvrir le Forgeron");
       } else if (P.etape === "telephone" && d.id === "preparer") {
         ouvrirModaleAppairageTel();
       }
@@ -1344,8 +1396,14 @@ export function parcours(o) {
       }
     },
     async "pp-terminer"(d, el) {
-      await envoyerReponse({ choix: P.choix || "forgeron" }, el, { terminerApres: true });
+      await envoyerReponse({ choix: d.choix || "plus_tard" }, el, { terminerApres: true });
     },
+    async "pp-brancher"(d, el) {
+      const besoin = ($("#pp-besoin")?.value || "").trim();
+      if (besoin && besoin.length < 8) { $("#pp-besoin").focus(); return toast(t("parcours.agent.trop_court", "Dis en quelques mots ce que cet agent doit faire.")); }
+      await envoyerReponse({ choix: besoin ? "forgeron" : "plus_tard" }, el, { terminerApres: true, besoin, versIA: true });
+    },
+    "pp-exemple"(d, el) { const z = $("#pp-besoin"); z.value = el.textContent; z.dispatchEvent(new Event("input")); z.focus(); },
     async "pp-quitter-apercu"() {
       await quitterParcours("#/fils");
     },
