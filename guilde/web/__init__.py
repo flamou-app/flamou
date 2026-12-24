@@ -10,12 +10,14 @@ from .. import application, mise_a_jour
 from ..app import Guilde
 from ..orchestrateur import Orchestrateur
 from .connexions import ouvrir_premier
+from .reseau import Reseau, ecouter
 from ..telephone_appairage import ip_locale_pc
 from .serveur import creer_app
 
 
 def reglages_reseau() -> dict:
-    """Où écouter : 127.0.0.1 toujours ; l'adresse Tailscale en plus quand elle est configurée.
+    """Où écouter : 127.0.0.1 toujours ; l'adresse Tailscale en plus quand elle est configurée. Le Wi-Fi et Tailscale
+    s'ouvrent aussi depuis l'interface, sans rien configurer (reseau.py).
 
     GUILDE_PORT (8600), GUILDE_TAILSCALE (adresse 100.x du PC), GUILDE_NOM_TAILSCALE (nom en .ts.net),
     GUILDE_CERT et GUILDE_CLE (certificat de « tailscale cert », pour le HTTPS du téléphone).
@@ -42,18 +44,12 @@ def reglages_reseau() -> dict:
 def servir(g: Guilde, orch: Orchestrateur | None, reseau: dict | None = None, fenetre=None) -> bool:
     """Sert jusqu'à l'arrêt. fenetre : l'application de bureau qui nous a lancés (application.py). Vrai : l'interface a demandé un redémarrage (restauration, effacement)."""
     r = reseau or reglages_reseau()
-    app = creer_app(g, orch, r["hotes"], url_publique=r["url"])
+    reseau_tel = Reseau(g.reglages, r["port"], ts_ip=r["ts_ip"], url_fixe=r["url"], sans_lan=bool(os.environ.get("GUILDE_SANS_LAN")))
+    app = creer_app(g, orch, r["hotes"], url_publique=r["url"], reseau=reseau_tel)
     # timeout_graceful_shutdown : un écran en direct resté ouvert ne retient pas un redémarrage.
     configs = [uvicorn.Config(app, host="127.0.0.1", port=r["port"], log_level="warning", lifespan="on",
                               timeout_graceful_shutdown=3)]
-    if r["ts_ip"]:
-        tls = {"ssl_certfile": r["cert"], "ssl_keyfile": r["cle"]} if r["https_ts"] else {}
-        configs.append(uvicorn.Config(app, host=r["ts_ip"], port=r["port"], log_level="warning", lifespan="off",
-                                      timeout_graceful_shutdown=3, **tls))
-    if r.get("lan_ip"):
-        configs.append(uvicorn.Config(app, host=r["lan_ip"], port=r["port"], log_level="warning", lifespan="off",
-                                      timeout_graceful_shutdown=3))
-
+    tls = {"ssl_certfile": r["cert"], "ssl_keyfile": r["cle"]} if r["https_ts"] else {}
     serveurs = [uvicorn.Server(c) for c in configs]
     relance = []
 
@@ -91,7 +87,12 @@ def servir(g: Guilde, orch: Orchestrateur | None, reseau: dict | None = None, fe
     async def principal():
         app.state.premier_ecran = asyncio.create_task(premier_ecran())
         try:
-            await asyncio.gather(*(x.serve() for x in serveurs))
+            telephones = asyncio.create_task(ecouter(app, reseau_tel, serveurs[0], tls))
+            try:
+                await asyncio.gather(*(x.serve() for x in serveurs))
+            finally:
+                serveurs[0].should_exit = True
+                await telephones
         finally:
             if fenetre is not None:
                 fenetre.arret.set()           # arrêt demandé d'ailleurs : ne pas attendre la fenêtre
