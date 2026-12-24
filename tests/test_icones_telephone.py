@@ -49,7 +49,7 @@ def test_logo_officiel_partout(g):
     client = TestClient(creer_app(g, None, {"testserver"}))
     assert client.get("/s/icone-pleine-192.png?v=2").status_code == 200 and client.get("/s/flamou-avatar.svg").status_code == 200
     sw = (STATIQUE / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "guilde-v118";' in sw and 'icon: "/s/icone-192.png?v=2"' in sw
+    assert 'const CACHE = "guilde-v119";' in sw and 'icon: "/s/icone-192.png?v=2"' in sw
 
 
 def test_css_telephone_cibles_et_texte(g):

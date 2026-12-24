@@ -23,7 +23,7 @@ def test_modules_de_la_dictee_sont_servis_et_mis_en_cache(g):
     sw = lire("sw.js")
     for n in ("dictee.js", "dictee-worklet.js"):
         assert serveur.count('"%s"' % n) == 2 and '"/s/%s"' % n in sw          # liste blanche + empreinte de version, puis coquille du service worker
-    assert 'const CACHE = "guilde-v118";' in sw
+    assert 'const CACHE = "guilde-v119";' in sw
     client = TestClient(creer_app(g, None, {"testserver"}))
     r = client.get("/s/dictee-worklet.js")
     assert r.status_code == 200 and 'registerProcessor("dictee-micro"' in r.text and "blob:" not in r.text
