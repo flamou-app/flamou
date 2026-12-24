@@ -4,7 +4,7 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
-## [Non publié]
+## [0.1.0-beta.3] — 24 décembre 2026
 
 ### Corrigé
 - **Connecter un téléphone marche chez tout le monde** : le QR code menait à une adresse interne du PC (`127.0.0.1`), sauf si Tailscale était configuré à la main. Il montre maintenant l'adresse du PC sur le Wi-Fi, ou son adresse Tailscale pour l'utiliser hors de chez soi.
