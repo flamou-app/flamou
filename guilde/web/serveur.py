@@ -246,6 +246,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         capturer_jpeg=_capturer_jpeg_windows if sys.platform == "win32" else None,
     )
     appairage_tel = AppairageTelephone()
+    preter_wifi = reseau.preter_wifi if reseau is not None else (lambda: None)
     dernier_diag_tel: dict[str, object] = {}
     port_serveur = urlparse(url_publique).port or int(os.environ.get("GUILDE_PORT", "8600"))
     # Forge installé sur ce PC : son entrée d'outils-mcp.yaml suit son annonce (docs/LIAISON-FORGE.md).
@@ -1628,6 +1629,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         reseau = str(d.get("reseau") or t.reseau_config() or "wifi").strip().lower()
         if reseau not in RESEAUX_MODES:
             reseau = "wifi"
+        preter_wifi()
         url_pc = url_pc_pour_telephone(port_serveur, reseau=reseau, url_publique=url_publique)
         apk = trouver_apk(g.cfg.donnees)
         url_apk = f"{url_pc}/api/telephone/apk" if apk is not None else ""       # pas encore publiée : le dire, plutôt qu'un lien mort

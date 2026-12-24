@@ -2739,5 +2739,6 @@
   "app.qr.fermer_wifi_sur": "Fermer l'accès par le Wi-Fi ? Les téléphones qui passent par lui ne pourront plus ouvrir {{PRODUIT}} avant que tu affiches un nouveau QR code.",
   "app.tel.appli_bientot": "L'appli Android n'est pas encore disponible",
   "app.tel.appli_bientot_sous": "Les agents ne peuvent pas encore agir sur ton téléphone. Mais tu peux déjà ouvrir {{PRODUIT}} dessus, sans rien installer.",
-  "app.tel.ouvrir_sur_tel": "Ouvrir {{PRODUIT}} sur mon téléphone"
+  "app.tel.ouvrir_sur_tel": "Ouvrir {{PRODUIT}} sur mon téléphone",
+  "app.qr.aide_wifi_windows": "Le téléphone doit être sur le même Wi-Fi que ce PC. Si Windows demande d'autoriser « Python », accepte : c'est {{PRODUIT}}. Refusé avant ? Ouvre « Autoriser une application via le Pare-feu Windows », clique sur « Modifier les paramètres », puis coche les trois cases de python.exe : devant son nom, Privé et Public."
 }

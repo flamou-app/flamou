@@ -9,6 +9,7 @@ Une mise à jour conserve tes données locales et en crée une copie avant conve
 ### Corrigé
 - **Connecter un téléphone marche chez tout le monde** : le QR code menait à une adresse interne du PC (`127.0.0.1`), sauf si Tailscale était configuré à la main. Il montre maintenant l'adresse du PC sur le Wi-Fi, ou son adresse Tailscale pour l'utiliser hors de chez soi.
 - L'accès du téléphone suit le réseau : Wi-Fi coupé, adresse changée ou Flamou ouvert avant la connexion, sans redémarrage.
+- Sous Windows, l'invite du pare-feu n'apparaît plus à l'ouverture de Flamou, seulement quand on connecte un téléphone en Wi-Fi, avec l'explication à côté.
 - L'appli Android compagnon, pas encore publiée, est annoncée comme telle au lieu d'un lien mort.
 
 ### Sécurité

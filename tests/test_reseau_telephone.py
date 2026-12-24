@@ -76,6 +76,17 @@ def test_tailscale_doit_etre_confirme(pc, reseau, monkeypatch):
     assert pc.post("/api/appairages", json={"reseau": "tailscale"}, headers=H).json()["url"].startswith(f"http://{TS}:8600/")
 
 
+def test_rien_n_ecoute_le_wifi_sans_demande(pc, reseau):
+    """Sous Windows, écouter le réseau ouvre l'invite du pare-feu : pas avant que l'utilisateur connecte un téléphone."""
+    assert reseau.voulues() == {}
+    pc.post("/api/telephone/appairage/demarrer", json={}, headers=H)       # appli Android : prêté, pas ouvert
+    assert reseau.voulues() == {"wifi": WIFI} and reseau.ouverts() == set()
+    assert tel(pc).get("/appairer").status_code == 403
+    reseau._wifi_jusqu_a = 0
+    pc.post("/api/appairages", json={}, headers=H)
+    assert reseau.voulues() == {"wifi": WIFI} and reseau.ouverts() == {"wifi"}
+
+
 def test_adresse_configuree_gardee(g):
     x = r.Reseau(g.reglages, 8600, ts_ip=TS, url_fixe="https://pc.exemple.ts.net:8600")
     assert x.url("tailscale") == "https://pc.exemple.ts.net:8600" and x.ouverts() == {"tailscale"}
@@ -90,6 +101,7 @@ def test_l_ecoute_suit_l_adresse_du_pc(g, monkeypatch):
     monkeypatch.setattr(r.ta, "ip_locale_pc", lambda: adresse[0])
     monkeypatch.setattr(r, "_source_vers", lambda c: "")
     x = r.Reseau(g.reglages, port)
+    x.ouvrir("wifi")
 
     async def app(scope, receive, send):
         await send({"type": "http.response.start", "status": 200, "headers": []})
@@ -105,6 +117,11 @@ def test_l_ecoute_suit_l_adresse_du_pc(g, monkeypatch):
         adresse[0] = "127.0.0.2"
         x.adresses(relire=True)
         assert x.attendre("wifi") and httpx.get(f"http://127.0.0.2:{port}/", trust_env=False).text == "ok"
+        x.ouvrir("wifi", False)                          # refermé : plus rien n'écoute
+        fin = time.monotonic() + 4
+        while x.ecoutees and time.monotonic() < fin:
+            time.sleep(0.05)
+        assert not x.ecoutees
     finally:
         p.should_exit = True
         boucle.join(8)
