@@ -785,6 +785,13 @@ dialog::backdrop { background: rgba(5,7,14,.66); }
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); top: calc(16px + env(safe-area-inset-top)); display: flex;
   flex-direction: column; gap: 8px; z-index: 30; width: min(480px, 92vw); }
 .toast { background: var(--crepuscule); color: var(--texte); border-radius: 14px; padding: 10px 14px; cursor: pointer; }
+.qr { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.qr:not(:empty) { padding: 16px; }
+.qr-choix { width: min(100%, 300px); }
+.qr-choix button { min-height: 40px; font-size: 14px; }
+.qr-aide { margin: 0; max-width: 46ch; font-size: 14px; color: var(--doux); }
+.qr-manque ol { text-align: left; margin: 10px 0 14px; padding-left: 20px; }
+.qr-manque li { margin: 6px 0; }
 .qr svg { width: 220px; height: 220px; display: block; margin: 10px auto; background: #fff; border-radius: 8px; }
 
 /* Avatars : chaque état a sa pose et son mouvement. Les poses (yeux) glissent d'un état à l'autre ;

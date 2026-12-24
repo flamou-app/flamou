@@ -2934,9 +2934,31 @@ function htmlAbonnement(c) {
     <p class="note">${t("app.x.par_abonnement_pas_de_cle", "Par l'abonnement, pas de clé API ni de dépense en plus : {{PRODUIT}} passe par Claude Code. Les messages des conversations où Claude répond partent chez Anthropic ; les garde-fous et les cartes de validation restent ceux de {{PRODUIT}}.")}</p>`;
 }
 
+// QR code d'un nouvel appareil : par le Wi-Fi de la maison ou par Tailscale. Sert dans Appareils et au premier lancement.
+async function afficherQrAppareil(cadre, nom, reseau) {
+  const r = await api("/api/appairages", { methode: "POST", corps: { nom, ...(reseau ? { reseau } : {}) } });
+  if (!cadre?.isConnected) return;
+  const bouton = (m, texte) => `<button type="button" data-reseau="${m}" class="${r.mode === m ? "actif" : ""}" aria-pressed="${r.mode === m}">${esc(texte)}</button>`;
+  const choix = r.mode ? `<div class="segment qr-choix" role="group" aria-label="${esc(t("app.qr.par_ou", "Comment se connecter"))}">${bouton("wifi", t("app.qr.wifi", "Même Wi-Fi"))}${bouton("tailscale", t("app.qr.dehors", "Partout"))}</div>` : "";
+  const manque = r.raison === "bloque" ? `<p>${esc(t("app.qr.bloque", "{{PRODUIT}} n'arrive pas à ouvrir cette adresse sur ce PC. Redémarre-le, puis réessaie."))}</p>`
+    : r.mode === "tailscale" ? `<p>${t("app.qr.tailscale_absent_html", "Pour ouvrir {{PRODUIT}} hors de chez toi, il faut Tailscale : un réseau privé entre tes appareils, gratuit pour un usage personnel.")}</p>
+      <ol><li>${t("app.qr.ts_1_html", "Installe <a href=\"https://tailscale.com/download\" target=\"_blank\" rel=\"noopener\">Tailscale</a> sur ce PC et sur ton téléphone.")}</li><li>${esc(t("app.qr.ts_2", "Connecte les deux au même compte."))}</li><li>${esc(t("app.qr.ts_3", "Reviens ici et touche Vérifier."))}</li></ol>
+      <button type="button" class="bouton" data-reseau="tailscale">${esc(t("app.tel.verifier", "Vérifier"))}</button>`
+      : `<p>${esc(t("app.qr.wifi_absent", "Ce PC n'est relié à aucun réseau local. Connecte-le à ta box, en Wi-Fi ou par câble, puis réessaie."))}</p><button type="button" class="bouton" data-reseau="wifi">${esc(t("app.direct.reessayer", "Réessayer"))}</button>`;
+  cadre.innerHTML = choix + (r.url ? `<div class="pp-tel-qr-cadre">${r.qr}</div>
+    <p class="pp-tel-qr-validite">${esc(t("parcours.x.valable_10_minutes_une_seule", "Valable 10 minutes, une seule fois."))}</p>
+    <code class="pp-tel-qr-url">${esc(r.url)}</code>
+    ${r.mode ? `<p class="qr-aide">${esc(r.mode === "wifi" ? t("app.qr.aide_wifi", "Le téléphone doit être sur le même Wi-Fi que ce PC. La page ne s'ouvre pas ? Évite le Wi-Fi « invité » et autorise {{PRODUIT}} dans le pare-feu du PC.")
+      : t("app.qr.aide_tailscale", "Tailscale doit être allumé sur le téléphone, avec le même compte que sur ce PC."))}</p>` : ""}` : `<div class="qr-aide qr-manque">${manque}</div>`);
+  cadre.querySelectorAll("[data-reseau]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { await afficherQrAppareil(cadre, nom, b.dataset.reseau); } catch (e) { b.disabled = false; toast(e.message); }
+  }));
+}
+
 async function vueAppareils() {
   titre(t("app.sec.appareils", "Appareils"));
-  const { appareils, moi } = await api("/api/appareils");
+  const { appareils, moi, reseau } = await api("/api/appareils");
   zone().innerHTML = `<div class="page"><h2>${esc(t("app.appareils.autorises", "Appareils autorisés"))}</h2><div class="groupe-reglages verre">${appareils.map((a) => `<div class="rangee">
       <span class="ico-section">${ico(/t[ée]l[ée]phone|mobile|android|iphone/i.test(a.nom) ? "telephone" : "ordinateur", 15)}</span><div class="grandit">
       <b>${esc(a.nom)}${a.id === moi ? ` <span class="etiquette">${esc(t("app.appareils.cet_appareil", "cet appareil"))}</span>` : ""}</b>
@@ -2945,7 +2967,10 @@ async function vueAppareils() {
     <div class="pc-seulement-reglages"><h2>${t("app.appareils.nouveau", "Appairer un nouvel appareil")}</h2><div class="groupe-reglages verre"><div class="rangee"><div class="grandit"><b>${esc(t("app.appairage.nom_label", "Nom de l'appareil"))}</b>
       <small>${esc(t("app.appareils.qr_sous", "Un QR code à scanner avec le nouvel appareil, valable 10 minutes et une seule fois."))}</small></div>
       <input type="text" id="nom-appareil" value="${esc(t("app.appairage.telephone", "téléphone"))}" style="max-width:200px"><button class="bouton principal" data-action="appairer">${esc(t("app.appareils.afficher_qr", "Afficher le QR code"))}</button></div>
-      <div id="qr" class="qr"></div></div></div></div>`;
+      <div id="qr" class="qr"></div></div>
+      ${reseau?.wifi?.ouvert ? `<div class="groupe-reglages verre"><div class="rangee"><div class="grandit"><b>${esc(t("app.qr.wifi_ouvert", "Accès par le Wi-Fi ouvert"))}</b>
+        <small>${esc(t("app.qr.wifi_ouvert_sous", "Les appareils autorisés ci-dessus peuvent ouvrir {{PRODUIT}} depuis ton Wi-Fi."))}</small></div>
+        <button class="bouton petit" data-action="wifi-fermer">${esc(t("app.qr.fermer_wifi", "Fermer"))}</button></div></div>` : ""}</div></div>`;
   const h2Qr = zone().querySelector(".pc-seulement-reglages h2"); if (h2Qr) h2Qr.textContent = t("app.appareils.nouveau", "Appairer un nouvel appareil");
 }
 
@@ -3831,8 +3856,11 @@ const ACTIONS = {
     await api(`/api/appareils/${d.n}`, { methode: "DELETE" }); router();
   },
   async appairer() {
-    const r = await api("/api/appairages", { methode: "POST", corps: { nom: $("#nom-appareil").value } });
-    $("#qr").innerHTML = `${r.qr}<p class="doux" style="text-align:center">${t("app.x.scanne_ce_qr_code_avec", "Scanne ce QR code avec le nouvel appareil (valable 10 minutes, une seule fois).")}<br><code>${esc(r.url)}</code></p>`;
+    await afficherQrAppareil($("#qr"), $("#nom-appareil").value);
+  },
+  async "wifi-fermer"() {
+    if (!confirm(t("app.qr.fermer_wifi_sur", "Fermer l'accès par le Wi-Fi ? Les téléphones qui passent par lui ne pourront plus ouvrir {{PRODUIT}} avant que tu affiches un nouveau QR code."))) return;
+    await api("/api/acces-telephone", { methode: "POST", corps: { reseau: "wifi", ouvert: false } }); router();
   },
   async "routine-lancer"(d) { await api(`/api/routines/${d.nom}/lancer`, { methode: "POST", corps: {} }); toast(`${t("app.x.routine_lancee_2", "Routine {a} lancée.", { a: d.nom })}`); },
   async "routine-actif"(d) { await api(`/api/routines/${d.nom}/actif`, { methode: "POST", corps: { actif: !!d.actif } }); router(); },
@@ -4231,6 +4259,10 @@ function etapesTel(n) {
 
 function htmlTelEtape1() {
   const apk = lienApkSur(TEL_REGLAGES.appairage?.url_apk);
+  if (!apk) return `<div class="tel-etape"><h3>${esc(t("app.tel.appli_bientot", "L'appli Android n'est pas encore disponible"))}</h3>`
+    + `<p class="tel-consigne">${esc(t("app.tel.appli_bientot_sous", "Les agents ne peuvent pas encore agir sur ton téléphone. Mais tu peux déjà ouvrir {{PRODUIT}} dessus, sans rien installer."))}</p>`
+    + `<div class="tel-actions"><a class="bouton principal" href="#/plus/appareils">${esc(t("app.tel.ouvrir_sur_tel", "Ouvrir {{PRODUIT}} sur mon téléphone"))}</a>`
+    + `<button class="bouton tel-fantome" data-action="tel-annuler">${t("inst.annuler", "Annuler")}</button></div></div>`;
   return '<div class="tel-etape">' + etapesTel(1) + `<h3>${t("app.x.installer_appli_android", "Installer l'appli Android")}</h3>`
     + `<div class="tel-qr" id="tel-qr-install" data-libelle="${t("app.x.qr_code_pour_telecharger_appli", "QR code pour télécharger l'appli Flamou")}"></div>`
     + `<p class="tel-consigne">${t("app.x.scanne_avec_appareil_photo_du", "Scanne avec l'appareil photo du téléphone pour télécharger l'appli Flamou")}</p>`

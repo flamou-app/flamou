@@ -862,11 +862,7 @@ export function parcours(o) {
     const nom = ($("#pp-nom-appareil")?.value || t("app.appairage.telephone", "téléphone")).trim() || t("app.appairage.telephone", "téléphone");
     zoneQr.innerHTML = `<p class="doux">${t("parcours.x.generation_du_qr_code_en", "Génération du QR code en cours…")}</p>`;
     try {
-      const r = await api("/api/appairages", { methode: "POST", corps: { nom } });
-      if (!zoneQr.isConnected) return;
-      zoneQr.innerHTML = `<div class="pp-tel-qr-cadre">${r.qr}</div>
-        <p class="pp-tel-qr-validite">${t("parcours.x.valable_10_minutes_une_seule", "Valable 10 minutes, une seule fois.")}</p>
-        <code class="pp-tel-qr-url">${esc(r.url)}</code>`;
+      await afficherQrAppareil(zoneQr, nom);
     } catch (er) {
       if (!zoneQr.isConnected) return;
       zoneQr.innerHTML = `<p class="pp-tel-qr-err">${esc(er?.message || t("parcours.x.impossible_de_generer_le_qr", "Impossible de générer le QR code pour l'instant."))}</p>
