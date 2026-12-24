@@ -45,7 +45,6 @@ from ..orchestrateur import Orchestrateur, arret_global, est_ordre_arret, regler
 from ..telephone import RESEAUX_LOCAUX, RESEAUX_MODES, Telephone
 from ..telephone_appairage import (
     AppairageTelephone,
-    URL_APK_RELEASE,
     est_ip_locale,
     est_ip_tailscale,
     etat_tailscale,
@@ -61,6 +60,7 @@ from .connexions import brancher as brancher_connexions
 from .cles import Cles
 from .ecran import FluxEcran
 from .push import Push
+from .reseau import MODES as MODES_RESEAU, Reseau
 
 STATIQUE = Path(__file__).parent / "statique"
 COOKIE = "guilde"
@@ -225,7 +225,7 @@ def _capturer_jpeg_windows(largeur: int) -> bytes:
 
 
 def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
-              url_publique: str = "http://127.0.0.1:8600") -> FastAPI:
+              url_publique: str = "http://127.0.0.1:8600", reseau: Reseau | None = None) -> FastAPI:
     acces = Acces(g.base)
     jeton_overlay = assurer_jeton_overlay(g.cfg.donnees)
     cles = Cles(g.base)
@@ -345,19 +345,24 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
             ip = ipaddress.ip_address(pair.split("%")[0])
         except ValueError:
             return False
-        return ip.is_loopback or ip in TAILSCALE_V4 or ip in TAILSCALE_V6 or (route_tel_lan and any(ip in r for r in RESEAUX_LOCAUX))
+        return ip.is_loopback or ip in TAILSCALE_V4 or ip in TAILSCALE_V6 or (route_tel_lan and any(ip in r for r in RESEAUX_LOCAUX)) \
+            or (reseau is not None and reseau.pair_permis(ip))
+
+    def hote_permis(hote: str) -> bool:
+        seul = hote.rsplit(":", 1)[0].strip("[]") if ":" in hote and not hote.startswith("[") else hote.strip("[]")
+        return hote in hotes or seul in hotes or (reseau is not None and reseau.hote_permis(seul))
 
     @app.middleware("http")
     async def garde(request: Request, appel_suivant):
-        # Seulement ce PC et le réseau Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48) : si le serveur était un jour
-        # ouvert au réseau de la maison, une autre machine n'entrerait pas, même avec un cookie volé.
+        # Ce PC et le réseau Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48). Le Wi-Fi de la maison seulement si l'utilisateur
+        # l'a ouvert en affichant son QR code (reseau.py) ; il faut de toute façon être un appareil appairé.
         # Exception bornée : les deux routes d'installation/appairage du téléphone Android acceptent aussi le Wi-Fi local.
         route_tel_lan = request.url.path in ROUTES_APPAIRAGE_TEL
         if not pair_permis(request.client.host if request.client else "", route_tel_lan):
             return JSONResponse({"erreur": i18n.t("api.err.acces_local", g.reglages.langue())}, status_code=403)
         hote = request.headers.get("host", "")
         hote_seul = hote.rsplit(":", 1)[0].strip("[]") if ":" in hote and not hote.startswith("[") else hote.strip("[]")
-        if hote not in hotes and hote_seul not in hotes:
+        if not hote_permis(hote):
             if not (route_tel_lan and (est_ip_locale(hote_seul) or est_ip_tailscale(hote_seul) or hote_seul in ("127.0.0.1", "localhost", "::1"))):
                 return JSONResponse({"erreur": i18n.t("api.err.hote_non_autorise", g.reglages.langue())}, status_code=421)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -600,7 +605,16 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
 
     @app.get("/api/appareils")
     def appareils(a=Depends(appareil)):
-        return {"appareils": acces.appareils(), "moi": a["id"]}
+        return {"appareils": acces.appareils(), "moi": a["id"], "reseau": reseau.etat() if reseau else None}
+
+    @app.post("/api/acces-telephone")
+    def acces_telephone(d: dict = Body(...), a=Depends(appareil)):
+        """Ouvre ou ferme le Wi-Fi (ou Tailscale) aux appareils appairés. Fermer coupe tout de suite ceux qui y sont."""
+        if reseau is None:
+            raise HTTPException(404, "réseau non géré ici")
+        reseau.ouvrir(str(d.get("reseau") or ""), d.get("ouvert") is True)
+        g.base.auditer("utilisateur", "", "acces_telephone", "{}", f"{d.get('reseau')} : {'ouvert' if d.get('ouvert') is True else 'fermé'}", None)
+        return reseau.etat()
 
     @app.delete("/api/appareils/{n}")
     def revoquer(n: int, a=Depends(appareil)):
@@ -612,9 +626,27 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
 
     @app.post("/api/appairages")
     def nouveau_code(d: dict = Body(default={}), a=Depends(appareil)):
+        """QR code pour un nouvel appareil. reseau : wifi ou tailscale ; sans choix, le premier qui marche sur ce PC.
+        Jamais l'adresse 127.0.0.1, qui n'existe que sur ce PC : sans réseau, « raison » dit ce qui manque."""
+        racine, mode = url_publique, None
+        if reseau is not None:
+            etat = reseau.etat()
+            mode = str(d.get("reseau") or "") or next(
+                (m for m in ("tailscale", "wifi") if etat[m]["fixe"] or m == "wifi" and etat[m]["disponible"]),
+                "tailscale" if etat["tailscale"]["disponible"] else "wifi")
+            if mode not in MODES_RESEAU:
+                raise ValueError("réseau : wifi ou tailscale")
+            vide = {"code": "", "url": "", "qr": "", "mode": mode, "reseau": etat}
+            if not etat[mode]["disponible"]:
+                return {**vide, "raison": "absent"}
+            reseau.ouvrir(mode)
+            if not etat[mode]["fixe"] and not reseau.attendre(mode):
+                return {**vide, "raison": "bloque"}
+            racine, etat = reseau.url(mode), reseau.etat()
         code = acces.creer_code(str(d.get("nom") or "téléphone"))
-        url = f"{url_publique}/appairer#{code}"
-        return {"code": code, "url": url, "qr": segno.make(url, error="m").svg_inline(scale=5, dark="#111", light="#fff")}
+        url = f"{racine}/appairer#{code}"
+        return {"code": code, "url": url, "qr": segno.make(url, error="m").svg_inline(scale=5, dark="#111", light="#fff"),
+                **({"mode": mode, "reseau": etat} if mode else {})}
 
     # --- état, arrêt ----------------------------------------------------------------
 
@@ -1598,7 +1630,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
             reseau = "wifi"
         url_pc = url_pc_pour_telephone(port_serveur, reseau=reseau, url_publique=url_publique)
         apk = trouver_apk(g.cfg.donnees)
-        url_apk = f"{url_pc}/api/telephone/apk" if apk is not None else URL_APK_RELEASE
+        url_apk = f"{url_pc}/api/telephone/apk" if apk is not None else ""       # pas encore publiée : le dire, plutôt qu'un lien mort
         return appairage_tel.demarrer(url_pc=url_pc, url_apk=url_apk, reseau=reseau)
 
     @app.post("/api/telephone/appairage/confirmer")
@@ -1950,7 +1982,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         la garde est le cookie d'appairage (SameSite strict), l'origine identique à l'hôte et l'accès réservé à ce PC / Tailscale."""
         hote, origine = ws.headers.get("host", ""), ws.headers.get("origin", "")
         a = acces.verifier(ws.cookies.get(COOKIE))
-        if (not pair_permis(ws.client.host if ws.client else "") or (hote not in hotes and hote.rsplit(":", 1)[0].strip("[]") not in hotes)
+        if (not pair_permis(ws.client.host if ws.client else "") or not hote_permis(hote)
                 or (origine and urlparse(origine).netloc != hote) or a is None or cles.verrouille(a["id"])):
             await ws.close(code=4403)
             return

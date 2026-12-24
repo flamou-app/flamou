@@ -1,5 +1,9 @@
 # Le téléphone Android
 
+Ouvrir Flamou sur un téléphone (le Hub) ne demande aucune appli : Réglages › Appareils › Afficher le QR code, puis « Même
+Wi-Fi » ou « Partout » (Tailscale). Code : guilde/web/reseau.py. En Wi-Fi, la connexion est en HTTP : le micro, l'empreinte et les
+notifications, réservés au HTTPS par les navigateurs, y sont coupés. La suite de cette page parle du pilotage du téléphone.
+
 Les agents lisent l'écran du téléphone de l'utilisateur et agissent dessus. Étape 1 : par adb (débogage sans fil), déjà
 installé sur le PC ; rien à installer sur le téléphone. Même principe que le bureau du PC (docs/BUREAU.md) : l'écran
 en texte d'abord (l'arbre d'accessibilité d'Android, « uiautomator dump »), la vision seulement en secours. Pas de

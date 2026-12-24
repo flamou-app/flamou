@@ -47,4 +47,4 @@ def test_recherche_rapide_et_menu_contextuel_hub_tel():
 
 def test_cache_sw_a_jour():
     sw = lire("sw.js")
-    assert 'const CACHE = "guilde-v118";' in sw
+    assert 'const CACHE = "guilde-v119";' in sw

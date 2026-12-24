@@ -43,7 +43,7 @@ def test_interface_medias_des_messages_et_branchements(g):
     assert ".pj-medias.n3" in css and ".lien-carte" in css and ".pj-fichier-ico.pdf" in css
 
     # service worker, serveur statique, cache
-    assert '"/s/medias.js"' in sw and 'const CACHE = "guilde-v118";' in sw
+    assert '"/s/medias.js"' in sw and 'const CACHE = "guilde-v119";' in sw
     assert (STATIQUE.parent / "serveur.py").read_text(encoding="utf-8").count('"medias.js"') == 2
     client = TestClient(creer_app(g, None, {"testserver"}))
     r = client.get("/s/medias.js")

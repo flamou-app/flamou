@@ -44,7 +44,7 @@ def test_carte_installation_branchee_dans_la_page(g):
     assert "body.moins-animations .inst-barre.indet span { animation: none;" in css and "@media (prefers-reduced-motion: reduce)" in css
 
     # service worker, serveur statique, cache
-    assert '"/s/installations.js"' in sw and 'const CACHE = "guilde-v118";' in sw
+    assert '"/s/installations.js"' in sw and 'const CACHE = "guilde-v119";' in sw
     assert (STATIQUE.parent / "serveur.py").read_text(encoding="utf-8").count('"installations.js"') == 2
     client = TestClient(creer_app(g, None, {"testserver"}))
     r = client.get("/s/installations.js")

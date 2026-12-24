@@ -235,7 +235,7 @@ def test_apk_404_si_absent(g, monkeypatch):
     with c:
         assert c.get("/api/telephone/apk").status_code == 404
         d = c.post("/api/telephone/appairage/demarrer", json={}, headers=H).json()
-        assert d["url_apk"] == ta.URL_APK_RELEASE
+        assert d["url_apk"] == "" and d["qr_install_svg"] == ""       # pas de lien mort
 
 
 def test_diagnostics_tester_tous_les_codes(g, monkeypatch):
