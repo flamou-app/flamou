@@ -4,6 +4,16 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
+## [Non publié]
+
+### Corrigé
+- **Connecter un téléphone marche chez tout le monde** : le QR code menait à une adresse interne du PC (`127.0.0.1`), sauf si Tailscale était configuré à la main. Il montre maintenant l'adresse du PC sur le Wi-Fi, ou son adresse Tailscale pour l'utiliser hors de chez soi.
+- L'accès du téléphone suit le réseau : Wi-Fi coupé, adresse changée ou Flamou ouvert avant la connexion, sans redémarrage.
+- L'appli Android compagnon, pas encore publiée, est annoncée comme telle au lieu d'un lien mort.
+
+### Sécurité
+- Le Wi-Fi reste fermé tant que son QR code n'a pas été affiché. Ensuite, seuls les appareils autorisés entrent, et l'accès se referme dans Réglages › Appareils.
+
 ## [0.1.0-beta.2] — 23 décembre 2026
 
 ### Modifié
