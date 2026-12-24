@@ -21,6 +21,7 @@ from ..telephone import RESEAUX_LOCAUX
 MODES = ("wifi", "tailscale")
 CLE = "acces_telephone"
 RELECTURE_S = 10
+PRET_WIFI_S = ta.DUREE_APPAIRAGE_S + 60
 DNS_TAILSCALE = ".".join(["100"] * 4)              # le même chez tout le monde : sert à trouver l'adresse Tailscale de ce PC
 
 
@@ -40,6 +41,7 @@ class Reseau:
         self.url_fixe = "" if "127.0.0.1" in url_fixe else url_fixe
         self.ecoutees: set[str] = set()
         self.reveiller = lambda: None
+        self._wifi_jusqu_a = 0.0                  # Wi-Fi écouté le temps d'associer l'appli Android
         self._ts_connue = ""
         self._lues: tuple[float, dict] = (0.0, {})
         self._verrou = threading.Lock()
@@ -61,6 +63,15 @@ class Reseau:
         if apres != avant:
             self.reglages.ecrire({**d, CLE: sorted(apres)})
         self.reveiller()
+
+    def preter_wifi(self) -> None:
+        """Écoute le Wi-Fi le temps d'installer et d'associer l'appli Android ; la garde n'y laisse passer que ces deux routes."""
+        self._wifi_jusqu_a = time.monotonic() + PRET_WIFI_S
+        self.reveiller()
+
+    def a_ecouter(self) -> set[str]:
+        """Rien d'autre que ce que l'utilisateur demande : sous Windows, écouter le réseau fait apparaître l'invite du pare-feu."""
+        return self.ouverts() | ({"wifi"} if time.monotonic() < self._wifi_jusqu_a else set())
 
     # --- les adresses de ce PC --------------------------------------------------------------
 
@@ -118,10 +129,9 @@ class Reseau:
                     "fixe": m == "tailscale" and bool(self.url_fixe)} for m in MODES}
 
     def voulues(self) -> dict[str, str]:
-        """Où écouter : {mode: adresse}. Le Wi-Fi sert aussi, sans être ouvert, à installer et associer l'appli Android."""
-        a = self.adresses(relire=True)
-        if "tailscale" not in self.ouverts():
-            a["tailscale"] = ""
+        """Où écouter : {mode: adresse}."""
+        demandes, a = self.a_ecouter(), self.adresses(relire=True)
+        a = {m: ip if m in demandes else "" for m, ip in a.items()}
         if a["wifi"] in ("127.0.0.1", a["tailscale"]):
             a["wifi"] = ""
         return {m: ip for m, ip in a.items() if ip}
@@ -157,10 +167,9 @@ async def ecouter(app, reseau: Reseau, principal: uvicorn.Server, tls: dict) -> 
         while not principal.should_exit:
             reveil.clear()
             voulues = await asyncio.to_thread(reseau.voulues) if principal.started else {}
-            ouverts = await asyncio.to_thread(reseau.ouverts)
+            demandes = await asyncio.to_thread(reseau.a_ecouter)
             for mode, (ip, s, tache) in list(actifs.items()):
-                ferme = mode == "tailscale" and mode not in ouverts
-                if tache.done() or ferme or voulues.get(mode, ip) != ip:
+                if tache.done() or mode not in demandes or voulues.get(mode, ip) != ip:
                     s.should_exit = True
                     reseau.ecoutees.discard(ip)
                     del actifs[mode]

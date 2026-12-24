@@ -57,7 +57,7 @@ def test_direct_ecran_entete_et_cache_sw():
     assert 'title="Écran en direct (PC et Chrome)"' in html
     assert html.count('src="/s/flamou-avatar.svg"') == 2
     sw = (STATIQUE / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "guilde-v119";' in sw
+    assert 'const CACHE = "guilde-v120";' in sw
 
 
 def test_direct_ecran_pc_uniquement_a_la_demande():

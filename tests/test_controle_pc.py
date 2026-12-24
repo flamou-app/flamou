@@ -58,7 +58,7 @@ def test_module_controle_pc_et_branchements(g):
     assert "flamou-overlay:actif" in ov_js and "flamou-overlay:repos" in ov_js
 
     # Service worker à jour
-    assert 'const CACHE = "guilde-v119";' in sw
+    assert 'const CACHE = "guilde-v120";' in sw
     assert '"/s/controle-pc.js"' in sw
     assert '"/s/overlay-pc.html"' in sw
     assert '"/s/overlay-pc.js"' in sw

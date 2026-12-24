@@ -2948,7 +2948,7 @@ async function afficherQrAppareil(cadre, nom, reseau) {
   cadre.innerHTML = choix + (r.url ? `<div class="pp-tel-qr-cadre">${r.qr}</div>
     <p class="pp-tel-qr-validite">${esc(t("parcours.x.valable_10_minutes_une_seule", "Valable 10 minutes, une seule fois."))}</p>
     <code class="pp-tel-qr-url">${esc(r.url)}</code>
-    ${r.mode ? `<p class="qr-aide">${esc(r.mode === "wifi" ? t("app.qr.aide_wifi", "Le téléphone doit être sur le même Wi-Fi que ce PC. La page ne s'ouvre pas ? Évite le Wi-Fi « invité » et autorise {{PRODUIT}} dans le pare-feu du PC.")
+    ${r.mode ? `<p class="qr-aide">${esc(r.mode === "wifi" ? (/Windows/.test(navigator.userAgent) ? t("app.qr.aide_wifi_windows", "Le téléphone doit être sur le même Wi-Fi que ce PC. Si Windows demande d'autoriser « Python », accepte : c'est {{PRODUIT}}. Refusé avant ? Ouvre « Autoriser une application via le Pare-feu Windows », clique sur « Modifier les paramètres », puis coche les trois cases de python.exe : devant son nom, Privé et Public.") : "") || t("app.qr.aide_wifi", "Le téléphone doit être sur le même Wi-Fi que ce PC. La page ne s'ouvre pas ? Évite le Wi-Fi « invité » et autorise {{PRODUIT}} dans le pare-feu du PC.")
       : t("app.qr.aide_tailscale", "Tailscale doit être allumé sur le téléphone, avec le même compte que sur ce PC."))}</p>` : ""}` : `<div class="qr-aide qr-manque">${manque}</div>`);
   cadre.querySelectorAll("[data-reseau]").forEach((b) => b.addEventListener("click", async () => {
     b.disabled = true;

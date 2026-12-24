@@ -2739,5 +2739,6 @@
   "app.qr.fermer_wifi_sur": "Close Wi-Fi access? Phones using it will not be able to open {{PRODUIT}} until you show a new QR code.",
   "app.tel.appli_bientot": "The Android app is not available yet",
   "app.tel.appli_bientot_sous": "Agents cannot act on your phone yet. But you can already open {{PRODUIT}} on it, with nothing to install.",
-  "app.tel.ouvrir_sur_tel": "Open {{PRODUIT}} on my phone"
+  "app.tel.ouvrir_sur_tel": "Open {{PRODUIT}} on my phone",
+  "app.qr.aide_wifi_windows": "The phone must be on the same Wi-Fi as this PC. If Windows asks to allow \"Python\", accept: that is {{PRODUIT}}. Refused it before? Open \"Allow an app through Windows Firewall\", click \"Change settings\", then tick all three boxes for python.exe: next to its name, Private and Public."
 }
