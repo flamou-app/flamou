@@ -75,6 +75,7 @@ def _domaine(url: str) -> str:
 def guilde_elle_meme(url: str) -> bool:
     """L'interface de Guilde : l'utilisateur y est connecté, un agent y accepterait ses propres cartes."""
     from .web import reglages_reseau
+    from .web.reseau import DNS_TAILSCALE, _source_vers
     u = urlparse(url)
     try:
         port = u.port or {"http": 80, "https": 443}.get(u.scheme)
@@ -88,7 +89,7 @@ def guilde_elle_meme(url: str) -> bool:
         boucle = ip.is_loopback or ip.is_unspecified or getattr(ip, "ipv4_mapped", None) is not None
     except ValueError:
         boucle = hote.endswith("localhost") or re.fullmatch(r"[\dxa-f.]+", hote) is not None     # 127.1, 2130706433, 0x7f.1
-    return boucle or hote in r["hotes"]
+    return boucle or hote in r["hotes"] or hote in (r["lan_ip"], _source_vers(DNS_TAILSCALE))
 
 
 def _correspond(domaine: str, motif: str) -> bool:

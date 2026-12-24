@@ -22,7 +22,6 @@ import segno
 
 from . import systeme
 from .fichiers import FUSEAU
-from .produit import CODE_SOURCE
 from .telephone import (
     RESEAUX_LOCAUX,
     RESEAUX_MODES,
@@ -35,7 +34,6 @@ DUREE_APPAIRAGE_S = 5 * 60
 ALPHABET_CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"       # 32 caractères sans ambiguïté (ni 0/O ni 1/I)
 LONGUEUR_CODE = 6
 MAX_ESSAIS = 5
-URL_APK_RELEASE = f"{CODE_SOURCE}/releases/latest/download/flamou-telephone.apk"
 REGLE_ACL_CONSEILLEE = '{"action": "accept", "src": ["<ip-pc-tailscale>"], "dst": ["<ip-telephone-tailscale>:8765"]}'
 
 
@@ -191,7 +189,7 @@ class AppairageTelephone:
         )
         return {
             "url_apk": url_apk,
-            "qr_install_svg": qr_svg(url_apk),
+            "qr_install_svg": qr_svg(url_apk) if url_apk else "",
             "qr_appairage_svg": qr_svg(charge),
             "code_manuel": code,
             "expire_a": expire_a,
