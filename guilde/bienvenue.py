@@ -35,6 +35,10 @@ def _charger(g) -> dict:
     return {"etapes": etapes, "reponses": reponses, "termine": bool(lu.get("termine", False))}
 
 
+def termine(g) -> bool:
+    return _charger(g)["termine"]
+
+
 def _sauver(g, d: dict) -> None:
     g.base.ecrire_etat(CLE_ETAT, d)
 
@@ -249,7 +253,7 @@ def question(g, etape: str) -> dict:
             "defaut": "non" if accepte is False else "oui",
             "choix": [
                 {"id": "oui", "libelle": "Oui, me prévenir des nouvelles versions",
-                 "detail": "Au plus une fois par jour, Flamou demande à GitHub s'il y a du nouveau. Rien sur toi n'est envoyé, et rien ne s'installe sans ton clic.",
+                 "detail": "À l'ouverture, puis au plus une fois par jour, Flamou demande à GitHub s'il y a du nouveau. Rien sur toi n'est envoyé, et rien ne s'installe sans ton clic.",
                  "conseille": True, "badge": "Recommandé"},
                 {"id": "non", "libelle": "Non, je vérifierai moi-même",
                  "detail": "Flamou ne contacte pas GitHub tout seul. Le bouton est dans Profil, partie Application.",

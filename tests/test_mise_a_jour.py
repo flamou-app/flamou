@@ -245,7 +245,7 @@ def test_hors_ligne_ou_depot_prive_silence_sauf_si_demande(maj, github):
         assert i18n.depuis_source(str(e.value), "en") != str(e.value)
 
 
-def test_rien_n_est_contacte_sans_un_oui_puis_une_fois_par_jour(maj, github, monkeypatch):
+def test_rien_n_est_contacte_sans_un_oui_puis_a_l_ouverture_et_une_fois_par_jour(maj, github, monkeypatch):
     def tourner():
         arret = threading.Event()
         t = threading.Thread(target=maj.veiller, args=(arret, 0.01))
@@ -262,12 +262,12 @@ def test_rien_n_est_contacte_sans_un_oui_puis_une_fois_par_jour(maj, github, mon
     tourner()
     n = len(github.demandes)
     assert n and maj.etat()["montrer"] is True
-    tourner()                                                   # rouvert le même jour
+    tourner()                                                   # rouvert tout de suite
     assert len(github.demandes) == n
     maintenant = time.time()
-    monkeypatch.setattr(mise_a_jour.time, "time", lambda: maintenant + 25 * 3600)
-    tourner()
-    assert len(github.demandes) > n
+    monkeypatch.setattr(mise_a_jour.time, "time", lambda: maintenant + 3600)
+    tourner()                                                   # rouvert le même jour
+    assert len(github.demandes) == 2 * n
     maj.active = False                                          # pas dans l'application de bureau
     assert maj.etat() == {"disponible": False}
 
@@ -738,6 +738,38 @@ def test_question_du_premier_lancement(client, github, g, monkeypatch):
     monkeypatch.setattr(application, "paquet", dict)
     etapes = [x["id"] for x in client.get("/api/bienvenue/etat", headers=ICI).json()["etapes"]]
     assert "mises_a_jour" not in etapes and len(etapes) == len(bienvenue.ETAPES) - 1
+
+
+def test_reste_ouvert_une_seule_demande_par_jour(maj, github, monkeypatch):
+    maj.accepter(True)
+    maintenant, tours = time.time(), []
+
+    class Arret:                                                # chaque tour de veille avance d'une heure
+        def wait(self, _):
+            tours.append(1)
+            monkeypatch.setattr(mise_a_jour.time, "time", lambda h=len(tours): maintenant + h * 3600)
+            return len(tours) > 26
+    maj.veiller(Arret())
+    assert len(github.demandes) == 2                            # à l'ouverture, puis le lendemain
+
+
+def test_question_passee_reposee_a_une_ouverture_suivante(g, github, monkeypatch):
+    installe(monkeypatch)
+
+    def ouvrir():
+        maj = creer_app(g, None, {"testserver"}).state.mises_a_jour
+        maj.active, maj._client = True, github.client
+        return maj
+    maj = ouvrir()
+    bienvenue.repondre(g, "mises_a_jour", {"passer": True})
+    bienvenue.terminer(g)
+    assert maj.etat()["demander"] is False                      # elle vient de la passer
+    maj = ouvrir()
+    assert maj.etat()["demander"] is True and not maj.verifier()["nouvelle"] and not github.demandes
+    maj.accepter(False)
+    assert maj.etat()["demander"] is False and ouvrir().etat()["demander"] is False      # un non reste un non
+    maj.accepter(True)
+    assert ouvrir().etat()["demander"] is False
 
 
 def test_resultat_montre_une_fois(client, maison):

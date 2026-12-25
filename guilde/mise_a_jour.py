@@ -36,6 +36,7 @@ from .telechargement import Arrete, ErreurTelechargement, telecharger
 
 CLE = "mises-a-jour"              # dans la base : {accepte, contactee, plus_tard: {version, jusqua}}
 JOUR = 24 * 3600
+REOUVERTURE = 600                 # rouvert plusieurs fois de suite : pas une demande à GitHub à chaque fois
 PLUS_TARD = 7 * JOUR              # « Plus tard » : le message ne revient pas avant, sauf pour une version encore plus récente
 DELAI = 600                       # la nouvelle version a ce temps pour s'ouvrir et s'afficher ; après, l'ancienne revient
 DELAI_ECRAN = 180                 # une fois prête, sa page a ce temps pour s'afficher (un PC lent met parfois plus d'une minute)
@@ -248,6 +249,7 @@ class MisesAJour:
     def __init__(self, g, orch=None, dire=lambda etat: None, arreter=lambda: None, client=_client, attentes=(2, 5, 15, 30)):
         self.g, self.orch, self.dire, self.arreter, self._client, self._attentes = g, orch, dire, arreter, client, attentes
         self.active = True                          # faux : pas dans l'application de bureau
+        self.redemander = False                     # le premier lancement est derrière nous : la question passée peut être reposée
         self.travail: dict | None = None
         self._annuler, self._verrou, self._verification = threading.Event(), threading.Lock(), threading.Lock()
         self._dernier_envoi = 0.0
@@ -295,6 +297,7 @@ class MisesAJour:
         note = _note()
         tard = r.get("plus_tard") or {}
         return {"disponible": True, "version": p["version"], "genre": p["genre"], "accepte": r.get("accepte"), "contactee": r.get("contactee"),
+                "demander": self.redemander and r.get("accepte") is None,
                 "nouvelle": n and {"version": n["version"], "date": n["date"], "nouveautes": n["nouveautes"], "poids": n["paquets"][p["genre"]]["taille"]},
                 "montrer": bool(n) and r.get("accepte") is True and not (tard.get("version") == n["version"] and time.time() < (tard.get("jusqua") or 0)),
                 "travail": self.travail, "page": source.PAGE,
@@ -355,15 +358,17 @@ class MisesAJour:
         return etat
 
     def veiller(self, arret: threading.Event, delai: float = 20) -> None:
-        """Au démarrage, puis au plus une fois par jour, et seulement si la personne l'a accepté."""
+        """À chaque ouverture, puis au plus une fois par jour, et seulement si la personne l'a accepté."""
+        repos = REOUVERTURE
         while not arret.wait(delai):
             delai = 60
             r = self._reglage()
-            if self.disponible and r.get("accepte") is True and not self.en_cours() and not 0 <= time.time() - (r.get("essai") or 0) < JOUR:
+            if self.disponible and r.get("accepte") is True and not self.en_cours() and not 0 <= time.time() - (r.get("essai") or 0) < repos:
                 try:
                     self.verifier()
                 except Exception as e:  # noqa: BLE001 — la veille ne s'arrête jamais
                     print(f"{PRODUIT} : vérification des mises à jour impossible ({e})", flush=True)
+            repos = JOUR
 
     # --- installer ---
 

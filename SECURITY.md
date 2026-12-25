@@ -92,7 +92,7 @@ Tes données sont sauvegardées avant. Le `.deb` passe par la demande de mot de 
 de Flamou coupée de GitHub ne sait pas qu'une version manque : en cas de doute, « Vérifier maintenant » le dit. Si une version AppImage ou Windows ne
 démarre pas, l'ancienne revient toute seule ; pour le `.deb`, il faut réinstaller l'ancien fichier (tes données ont leur sauvegarde).
 
-*Updates, in short: Flamou checks GitHub only if you said yes, at most once a day, and sends nothing about you. Every package is checked against a signed
+*Updates, in short: Flamou checks GitHub only if you said yes, when it opens and then at most once a day, and sends nothing about you. Every package is checked against a signed
 description before it runs, and nothing installs without your click.*
 
 ## Le bac à sable

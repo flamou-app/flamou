@@ -6,7 +6,7 @@ import threading
 
 from fastapi import Body, Depends, HTTPException, Request
 
-from .. import i18n
+from .. import bienvenue, i18n
 from ..application import Navigateur
 from ..mise_a_jour import MisesAJour, confirmer
 from ..produit import PRODUIT
@@ -31,6 +31,7 @@ def brancher(app, g, orch, appareil, emettre) -> MisesAJour:
 
     maj = MisesAJour(g, orch, dire=lambda etat: emettre({"type": "mise_a_jour", "maj": lisible(etat)}), arreter=lambda: app.state.arreter())
     app.state.mises_a_jour = g.mises_a_jour = maj
+    maj.redemander = bienvenue.termine(g)    # question passée au premier lancement : reposée à une ouverture suivante, jusqu'à un oui ou un non
     maj.active = False                       # servir() la rallume quand une fenêtre nous a lancés
 
     def permis(request: Request, a: dict) -> None:

@@ -50,4 +50,4 @@ def test_css_reactions_au_dessus_telephone_et_mode_calme():
 
 def test_cache_sw_incremente():
     sw = (STATIQUE / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "guilde-v120";' in sw
+    assert 'const CACHE = "guilde-v121";' in sw
