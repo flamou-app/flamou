@@ -23,12 +23,12 @@ export function parcours(o) {
 
   // --- premier lancement (parcours guidé sans IA) -------------------------------------
 
-  const ORDRE_ETAPES = ["toi", "ia", "voix", "controle", "demarrage", "mises_a_jour", "telephone", "etalonnage", "agent"];
+  const ORDRE_ETAPES = ["toi", "ia", "voix", "controle", "demarrage", "raccourci", "mises_a_jour", "telephone", "etalonnage", "agent"];
   // Celles que le serveur pose sur ce PC (une copie de développement ne se met pas à jour).
   const ordreEtapes = () => P.etat?.etapes?.map((e) => e.id) || ORDRE_ETAPES;
   const NOMS_ETAPES = {
     toi: t("nav.toi", "Toi"), ia: t("parcours.etape.ia", "Ton IA"), voix: "Voix", controle: "Contrôle",
-    demarrage: "Démarrage", mises_a_jour: "Mises à jour", telephone: "Téléphone", etalonnage: "Vitesse", agent: "Premier agent",
+    demarrage: "Démarrage", raccourci: "Raccourci", mises_a_jour: "Mises à jour", telephone: "Téléphone", etalonnage: "Vitesse", agent: "Premier agent",
   };
   const TITRES_ETAPES = {
     toi: "Faisons connaissance",
@@ -36,6 +36,7 @@ export function parcours(o) {
     voix: "Parler au micro",
     controle: "Autonomie sur ton PC",
     demarrage: "Démarrage automatique",
+    raccourci: "Une icône sur ton bureau",
     mises_a_jour: "Être prévenu des nouveautés",
     telephone: "Piloter depuis ton téléphone",
     etalonnage: "Vérifier la vitesse",

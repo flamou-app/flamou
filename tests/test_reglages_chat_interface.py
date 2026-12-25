@@ -48,7 +48,7 @@ def test_barre_de_reglages_branchee_dans_la_conversation(g):
     assert "body.moins-animations .rc-menu" in css and ".rc-bascule.indispo" in css
 
     # service worker, serveur statique, cache
-    assert '"/s/reglages-chat.js"' in sw and 'const CACHE = "guilde-v121";' in sw
+    assert '"/s/reglages-chat.js"' in sw and 'const CACHE = "guilde-v122";' in sw
     assert (STATIQUE.parent / "serveur.py").read_text(encoding="utf-8").count('"reglages-chat.js"') == 2
     client = TestClient(creer_app(g, None, {"testserver"}))
     r = client.get("/s/reglages-chat.js")

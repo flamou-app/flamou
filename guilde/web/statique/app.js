@@ -2689,6 +2689,8 @@ function htmlApplication(a) {
   return `<h2>${esc(t("app.profil.application", "Application"))}</h2><div class="groupe-reglages verre">
     <div class="rangee"><div class="grandit"><b>${esc(t("app.profil.ouvrir_pc", "Ouvrir avec le PC"))}</b><small>${esc(t("app.profil.ouvrir_pc_aide", "{{PRODUIT}} s'ouvre sans fenêtre, avec son icône près de l'horloge : les routines et le téléphone marchent dès l'allumage."))}</small></div>
       ${interrupteur(a.demarrage, "app-demarrage", `data-actif="${a.demarrage ? "" : "1"}"`)}</div>
+    ${a.raccourci === null || a.raccourci === undefined ? "" : `<div class="rangee"><div class="grandit"><b>${esc(t("app.profil.raccourci", "Icône sur le bureau"))}</b><small>${esc(t("app.profil.raccourci_aide", "Un double-clic ouvre {{PRODUIT}}. Il reste aussi dans la recherche de ton PC."))}</small></div>
+      ${interrupteur(a.raccourci, "app-raccourci", `data-actif="${a.raccourci ? "" : "1"}"`)}</div>`}
     <div class="rangee"><div class="grandit"><b>${esc(t("app.profil.quitter", "Quitter"))}</b><small>${esc(t("app.profil.quitter_aide", "Fermer la fenêtre laisse tes agents travailler. Quitter arrête tout, jusqu'à la prochaine ouverture."))}</small></div>
       <button class="bouton petit" data-action="app-quitter">${esc(t("app.profil.quitter", "Quitter"))}</button></div>
     ${MAJ.html()}
@@ -3779,6 +3781,10 @@ const ACTIONS = {
     const actif = !!d.actif;
     await api("/api/application/demarrage", { methode: "POST", corps: { actif } });
     el.outerHTML = interrupteur(actif, "app-demarrage", `data-actif="${actif ? "" : "1"}"`);      // sans remonter en haut de la page
+  },
+  async "app-raccourci"(d, el) {
+    const actif = (await api("/api/application/raccourci", { methode: "POST", corps: { actif: !!d.actif } })).raccourci === true;
+    el.outerHTML = interrupteur(actif, "app-raccourci", `data-actif="${actif ? "" : "1"}"`);
   },
   async "app-quitter"() {
     await api("/api/application/quitter", { methode: "POST" });

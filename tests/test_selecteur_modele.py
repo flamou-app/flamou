@@ -37,7 +37,7 @@ def test_html_sw_et_route_statique(g):
     assert 'id="menu-modele-ia"' in html
 
     sw = (STATIQUE / "sw.js").read_text(encoding="utf-8")
-    assert 'const CACHE = "guilde-v121";' in sw
+    assert 'const CACHE = "guilde-v122";' in sw
     assert '"/s/selecteur-modele.js"' in sw
 
     client = TestClient(creer_app(g, None, {"testserver"}))

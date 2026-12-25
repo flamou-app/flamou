@@ -11,15 +11,20 @@ from . import catalogue, etalonnage, galerie, machine as pc, mise_a_jour, system
 from .app import se_presenter
 from .web.acces import assurer_jeton_overlay
 
-ETAPES = ("toi", "ia", "voix", "controle", "demarrage", "mises_a_jour", "telephone", "etalonnage", "agent")
+ETAPES = ("toi", "ia", "voix", "controle", "demarrage", "raccourci", "mises_a_jour", "telephone", "etalonnage", "agent")
 REQUISES = {"toi", "ia"}
 CLE_ETAT = "bienvenue:etat"
 
 
 def etapes_ici(g) -> tuple[str, ...]:
-    """Les étapes posées sur ce PC. Une copie de développement ne se met pas à jour : la question n'y a pas de sens."""
+    """Les étapes posées sur ce PC. Une copie de développement ne se met pas à jour : la question n'y a pas de sens.
+    Le raccourci sur le bureau : sous Linux seulement, l'installateur Windows le propose déjà."""
     maj = getattr(g, "mises_a_jour", None)
-    return tuple(e for e in ETAPES if e != "mises_a_jour" or (maj is not None and maj.disponible))
+    paquet = maj is not None and maj.disponible
+    absentes = set() if paquet else {"mises_a_jour"}
+    if not (paquet and systeme.programme_de_bureau() and systeme.raccourci_sur_le_bureau() is not None):
+        absentes.add("raccourci")
+    return tuple(e for e in ETAPES if e not in absentes)
 
 
 def _defaut_etat() -> dict:
@@ -242,6 +247,23 @@ def question(g, etape: str) -> dict:
             "details_techniques": {"plateforme": pc.plateforme(), "demarre_actuellement": actif},
         }
 
+    if etape == "raccourci":
+        return {
+            "etape": "raccourci",
+            "type_saisie": "choix",
+            "humeur_feu": "accueille",
+            "replique_feu": "Je pose une icône sur ton bureau ? Tu me trouveras de toute façon en tapant Flamou dans la recherche.",
+            "passable": True,
+            "defaut": rep.get("raccourci") or "oui",
+            "choix": [
+                {"id": "oui", "libelle": "Oui, poser l'icône sur le bureau",
+                 "detail": "Un double-clic ouvre Flamou.", "conseille": True, "badge": "Recommandé"},
+                {"id": "non", "libelle": "Non, mon bureau reste comme il est",
+                 "detail": "Tu peux changer d'avis dans Profil, partie Application.", "conseille": False, "badge": "Optionnel"},
+            ],
+            "details_techniques": None,
+        }
+
     if etape == "mises_a_jour":
         accepte = g.base.lire_etat(mise_a_jour.CLE, {}).get("accepte")
         return {
@@ -421,6 +443,16 @@ def repondre(g, etape: str, corps: dict, emettre: Callable[[dict], None] = lambd
             pass
         replique = ("Flamou s'ouvrira avec ton PC !" if activer
                     else "D'accord, tu l'ouvriras quand tu voudras.")
+
+    elif etape == "raccourci":
+        if choix not in ("oui", "non"):
+            raise ValueError("réponse attendue : oui ou non")
+        d["reponses"]["raccourci"] = choix
+        replique = "C'est fait, l'icône est sur ton bureau." if choix == "oui" else "D'accord, je ne touche pas à ton bureau."
+        try:
+            systeme.regler_raccourci(systeme.a_ouvrir_avec_le_pc() if choix == "oui" else None)
+        except OSError:
+            replique = "Je n'ai pas pu écrire sur ton bureau. Tu me trouveras en tapant Flamou dans la recherche."
 
     elif etape == "mises_a_jour":
         if choix not in ("oui", "non"):

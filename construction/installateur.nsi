@@ -62,6 +62,10 @@ Var Tout           ; 1 : effacer aussi les données
 !define MUI_FINISHPAGE_TEXT "$(Fini)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUIT}.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "$(Ouvrir)"
+!define MUI_FINISHPAGE_SHOWREADME ""
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "$(Raccourci)"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION PoserRaccourci
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW CaseRaccourci
 !insertmacro MUI_PAGE_FINISH
 
 UninstPage custom un.PageDonnees un.PageDonneesFin
@@ -81,9 +85,12 @@ LangString Bienvenue ${LANG_SPANISH} "${PRODUIT} se instala en tu carpeta: no ha
 LangString FiniTitre ${LANG_ENGLISH} "${PRODUIT} is ready"
 LangString FiniTitre ${LANG_FRENCH} "${PRODUIT} est prêt"
 LangString FiniTitre ${LANG_SPANISH} "${PRODUIT} está listo"
-LangString Fini ${LANG_ENGLISH} "You will find ${PRODUIT} in the Start menu and on your desktop."
-LangString Fini ${LANG_FRENCH} "Tu retrouveras ${PRODUIT} dans le menu Démarrer et sur ton bureau."
-LangString Fini ${LANG_SPANISH} "Encontrarás ${PRODUIT} en el menú Inicio y en tu escritorio."
+LangString Fini ${LANG_ENGLISH} "You will find ${PRODUIT} in the Start menu and in Windows search."
+LangString Fini ${LANG_FRENCH} "Tu retrouveras ${PRODUIT} dans le menu Démarrer et dans la recherche de Windows."
+LangString Fini ${LANG_SPANISH} "Encontrarás ${PRODUIT} en el menú Inicio y en la búsqueda de Windows."
+LangString Raccourci ${LANG_ENGLISH} "Put an icon on the desktop"
+LangString Raccourci ${LANG_FRENCH} "Poser une icône sur le bureau"
+LangString Raccourci ${LANG_SPANISH} "Poner un icono en el escritorio"
 LangString Ouvrir ${LANG_ENGLISH} "Open ${PRODUIT}"
 LangString Ouvrir ${LANG_FRENCH} "Ouvrir ${PRODUIT}"
 LangString Ouvrir ${LANG_SPANISH} "Abrir ${PRODUIT}"
@@ -272,6 +279,18 @@ Function BoutonInstaller
   SendMessage $0 ${WM_SETTEXT} 0 "STR:$(^InstallBtn)"
 FunctionEnd
 
+Function PoserRaccourci
+  SetShellVarContext current
+  CreateShortCut "$DESKTOP\${PRODUIT}.lnk" "$INSTDIR\${PRODUIT}.exe"
+FunctionEnd
+
+; Déjà installé : l'utilisateur a pu enlever l'icône de son bureau, la case n'est donc plus cochée d'avance.
+Function CaseRaccourci
+  ${If} $Neuve == 0
+    ${NSD_Uncheck} $mui.FinishPage.ShowReadme
+  ${EndIf}
+FunctionEnd
+
 Function WebView
   ReadRegStr $0 HKLM "SOFTWARE\${WEBVIEW}" "pv"
   ${If} $0 == ""
@@ -332,8 +351,9 @@ Section
   Call WebView
 
   CreateShortCut "$SMPROGRAMS\${PRODUIT}.lnk" "$INSTDIR\${PRODUIT}.exe"
-  ${If} $Neuve == 1                       ; l'utilisateur a pu l'enlever de son bureau : une mise à jour ne le remet pas
-    CreateShortCut "$DESKTOP\${PRODUIT}.lnk" "$INSTDIR\${PRODUIT}.exe"
+  ${If} $Neuve == 1                       ; avec la fenêtre, c'est la case de la dernière page qui décide
+  ${AndIf} ${Silent}
+    Call PoserRaccourci
   ${EndIf}
 
   WriteUninstaller "$INSTDIR\desinstaller.exe"

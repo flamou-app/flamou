@@ -725,7 +725,7 @@ def test_agents_nommes_dans_la_langue(client, github, g, monkeypatch):
 
 def test_question_du_premier_lancement(client, github, g, monkeypatch):
     etapes = [x["id"] for x in client.get("/api/bienvenue/etat", headers=ICI).json()["etapes"]]
-    assert etapes == list(bienvenue.ETAPES)
+    assert etapes == [e for e in bienvenue.ETAPES if e != "raccourci"]      # pas lancé par la fenêtre
     q = client.get("/api/bienvenue/question/mises_a_jour", headers=ICI).json()
     assert "GitHub" in q["choix"][0]["detail"] and not g.base.lire_etat(mise_a_jour.CLE) and not github.demandes
     assert client.post("/api/bienvenue/question/mises_a_jour", json={"choix": ""}, headers=ICI).status_code == 400
@@ -737,7 +737,7 @@ def test_question_du_premier_lancement(client, github, g, monkeypatch):
     assert not github.demandes
     monkeypatch.setattr(application, "paquet", dict)
     etapes = [x["id"] for x in client.get("/api/bienvenue/etat", headers=ICI).json()["etapes"]]
-    assert "mises_a_jour" not in etapes and len(etapes) == len(bienvenue.ETAPES) - 1
+    assert "mises_a_jour" not in etapes and len(etapes) == len(bienvenue.ETAPES) - 2
 
 
 def test_reste_ouvert_une_seule_demande_par_jour(maj, github, monkeypatch):

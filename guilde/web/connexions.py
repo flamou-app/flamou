@@ -91,7 +91,7 @@ def brancher(app, g, acces, appareil) -> None:
             return {}
         p = application.paquet()
         return {"genre": p.get("genre", ""), "version": p.get("version", ""), "demarrage": systeme.demarre_avec_le_pc(),
-                "donnees": str(g.cfg.donnees)}
+                "raccourci": systeme.raccourci_sur_le_bureau(), "donnees": str(g.cfg.donnees)}
 
     @app.post("/api/application/demarrage")
     def application_demarrage(request: Request, d: dict = Body(...), a=Depends(appareil)):
@@ -100,6 +100,14 @@ def brancher(app, g, acces, appareil) -> None:
             raise ValueError(f"{PRODUIT} n'est pas lancé par son application de bureau")
         systeme.regler_demarrage(systeme.a_ouvrir_avec_le_pc() if d.get("actif") else None)
         return {"demarrage": systeme.demarre_avec_le_pc()}
+
+    @app.post("/api/application/raccourci")
+    def application_raccourci(request: Request, d: dict = Body(...), a=Depends(appareil)):
+        ici(request)
+        if not systeme.programme_de_bureau():
+            raise ValueError(f"{PRODUIT} n'est pas lancé par son application de bureau")
+        systeme.regler_raccourci(systeme.a_ouvrir_avec_le_pc() if d.get("actif") else None)
+        return {"raccourci": systeme.raccourci_sur_le_bureau()}
 
     @app.post("/api/application/quitter")
     def application_quitter(request: Request, a=Depends(appareil)):
