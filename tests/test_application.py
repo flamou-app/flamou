@@ -300,6 +300,53 @@ def test_appimage_se_range_dans_le_menu(maison, monkeypatch, tmp_path):
     assert not copie.parent.exists() and not menu.exists()
 
 
+@pytest.fixture
+def bureau_linux(maison, monkeypatch, tmp_path):
+    """Un « Bureau » et de faux xdg-user-dir et gio : jamais le vrai bureau."""
+    b, bin_ = maison / "Mon Bureau", tmp_path / "bin"
+    b.mkdir()
+    bin_.mkdir()
+    for nom, corps in (("xdg-user-dir", f'echo "{b}"'), ("gio", f'echo "$@" >> "{tmp_path}/gio"')):
+        (bin_ / nom).write_text(f"#!/bin/sh\n{corps}\n")
+        (bin_ / nom).chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_}:{os.environ['PATH']}")
+    return b
+
+
+@LINUX
+def test_icone_sur_le_bureau(bureau_linux, maison, tmp_path):
+    f = bureau_linux / "flamou.desktop"
+    assert systeme.raccourci_sur_le_bureau() is False
+    systeme.regler_raccourci("/home/a b/Flamou.AppImage")
+    assert systeme.raccourci_sur_le_bureau() is True and f.stat().st_mode & 0o100
+    assert 'Exec="/home/a b/Flamou.AppImage"' in f.read_text(encoding="utf-8")
+    assert "metadata::trusted true" in (tmp_path / "gio").read_text()
+    systeme.regler_raccourci(None)
+    assert systeme.raccourci_sur_le_bureau() is False and list(bureau_linux.iterdir()) == []
+    (tmp_path / "bin" / "xdg-user-dir").write_text(f'#!/bin/sh\necho "{maison}"\n')      # bureau désactivé
+    systeme.regler_raccourci("/x")
+    assert systeme.raccourci_sur_le_bureau() is None and not (maison / "flamou.desktop").exists()
+
+
+@LINUX
+def test_question_de_l_icone(bureau_linux, g, monkeypatch):
+    from types import SimpleNamespace
+
+    from guilde import bienvenue
+    assert "raccourci" not in bienvenue.etapes_ici(g)                  # pas un paquet installé
+    g.mises_a_jour = SimpleNamespace(disponible=True)
+    monkeypatch.setenv("GUILDE_APPLICATION", "/usr/lib/flamou/flamou")
+    assert "raccourci" in bienvenue.etapes_ici(g)
+    f = bureau_linux / "flamou.desktop"
+    bienvenue.question(g, "raccourci")
+    bienvenue.repondre(g, "raccourci", {"passer": True})
+    assert not f.exists()                                             # rien sans un oui
+    bienvenue.repondre(g, "raccourci", {"choix": "oui"})
+    assert "/usr/lib/flamou/flamou" in f.read_text(encoding="utf-8")
+    bienvenue.repondre(g, "raccourci", {"choix": "non"})
+    assert not f.exists()
+
+
 # --- désinstallation -------------------------------------------------------------------------------
 
 @pytest.fixture

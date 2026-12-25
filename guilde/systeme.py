@@ -604,6 +604,42 @@ def installer_dans_le_menu(version: str, icone: Path) -> None:
     menu.write_text(_fiche(copie), encoding="utf-8")
 
 
+def _bureau() -> Path | None:
+    """Le dossier « Bureau » de l'utilisateur, dans sa langue. None : il n'en a pas (Linux seulement, Windows a son installateur)."""
+    if WINDOWS or not shutil.which("xdg-user-dir"):
+        return None
+    try:
+        lu = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    d = Path(lu) if lu else None
+    return d if d and d.is_absolute() and d.is_dir() and d != Path.home() else None      # le dossier personnel : bureau désactivé
+
+
+def raccourci_sur_le_bureau() -> bool | None:
+    """None : ce PC n'a pas de bureau où le poser."""
+    d = _bureau()
+    return None if d is None else (d / f"{PRODUIT.lower()}.desktop").exists()
+
+
+def regler_raccourci(programme_: str | None) -> None:
+    """Pose l'icône sur le bureau ; None : la retire."""
+    d = _bureau()
+    if d is None:
+        return
+    f = d / f"{PRODUIT.lower()}.desktop"
+    f.unlink(missing_ok=True)
+    if not programme_:
+        return
+    f.write_text(_fiche(programme_), encoding="utf-8")
+    f.chmod(0o755)
+    if shutil.which("gio"):                          # sans cet accord, Ubuntu demande un clic droit › « Autoriser le lancement »
+        try:
+            subprocess.run(["gio", "set", str(f), "metadata::trusted", "true"], capture_output=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
 def retirer_du_menu() -> None:
     for f in _dans_le_menu():
         f.unlink(missing_ok=True)

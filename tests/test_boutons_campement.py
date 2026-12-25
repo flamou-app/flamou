@@ -26,7 +26,7 @@ def test_boutons_campement_un_etabli_et_icones():
     assert 'class="lf-btn" href="#/fils"' in etabli
     assert 'title="Nouvel établi ou nouvelle tâche"' in html
     assert html.count('src="/s/flamou-avatar.svg"') == 2
-    assert 'const CACHE = "guilde-v120";' in sw
+    assert 'const CACHE = "guilde-v122";' in sw
 
 
 def test_boutons_campement_styles_pro_et_mode_calme():

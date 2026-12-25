@@ -79,6 +79,7 @@ def desinstaller(tout: bool = False) -> dict:
         if not application.arreter_l_autre(d):
             raise ValueError(f"{PRODUIT} tourne encore : quitte-le (icône près de l'horloge), puis recommence")
     systeme.regler_demarrage(None)
+    systeme.regler_raccourci(None)
     if genre == "appimage":
         systeme.retirer_du_menu()
     effacees = []

@@ -44,13 +44,21 @@ export function misesAJour({ api, esc, toast, avecEmpreinte, enPremier }) {
     return null;
   }
 
+  // Passée au premier lancement, la question revient ici. Dans Profil, l'interrupteur la pose déjà.
+  const question = () => ({ titre: t("maj.question", "Te prévenir des nouvelles versions ?"),
+    texte: t("maj.prevenir_aide", "À l'ouverture, puis au plus une fois par jour, {{PRODUIT}} demande à GitHub s'il y a du nouveau. Rien sur toi n'est envoyé, et rien ne s'installe sans ton clic."),
+    boutons: bouton("maj-oui", t("maj.oui", "Oui, me prévenir"), true) + bouton("maj-non", t("maj.non", "Non merci")) });
+
   const corps = (c) => `<b>${esc(c.titre)}</b>${c.texte ? `<p>${esc(c.texte)}</p>` : ""}${c.liste || ""}
     ${c.pct === undefined ? "" : `<div class="barre-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.pct}" aria-label="${esc(c.titre)}"><b style="width:${c.pct}%"></b></div>`}
     ${c.boutons ? `<div class="maj-boutons">${c.boutons}</div>` : ""}`;
 
   function dessiner() {
-    const boite = $("#maj"), ligne = $("#maj-profil"), c = M.disponible ? contenu() : null;
-    const visible = c && !enPremier() && !ligne && (M.resultat || M.travail || occupes || M.montrer || ouverte);
+    const boite = $("#maj"), ligne = $("#maj-profil");
+    let c = M.disponible ? contenu() : null;
+    if (c && !(M.resultat || M.travail || occupes || M.montrer || ouverte)) c = null;
+    if (!c && M.demander) c = question();
+    const visible = c && !enPremier() && !ligne;
     boite.hidden = !visible;
     if (visible) remplir(boite, `<span class="maj-ico" aria-hidden="true">${ico(c.rate ? "attention" : "boite", 18)}</span><div class="grandit">${corps(c)}</div>`);
     if (ligne) remplir(ligne, htmlLigne());
@@ -75,7 +83,7 @@ export function misesAJour({ api, esc, toast, avecEmpreinte, enPremier }) {
     const c = contenu();
     const quand = M.contactee ? t("maj.derniere", "Dernière vérification : {date}", { date: new Date(M.contactee).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" }) }) : t("maj.jamais", "Aucune vérification pour l'instant.");
     return `<div class="rangee"><div class="grandit"><b>${esc(t("maj.prevenir", "Me prévenir des nouvelles versions"))}</b>
-        <small>${esc(t("maj.prevenir_aide", "Au plus une fois par jour, {{PRODUIT}} demande à GitHub s'il y a du nouveau. Rien sur toi n'est envoyé, et rien ne s'installe sans ton clic."))}</small></div>
+        <small>${esc(t("maj.prevenir_aide", "À l'ouverture, puis au plus une fois par jour, {{PRODUIT}} demande à GitHub s'il y a du nouveau. Rien sur toi n'est envoyé, et rien ne s'installe sans ton clic."))}</small></div>
         <button class="interrupteur${M.accepte === true ? " oui" : ""}" data-action="maj-reglage" role="switch" aria-checked="${M.accepte === true}" aria-label="${esc(t("maj.prevenir", "Me prévenir des nouvelles versions"))}"></button></div>
       ${c ? `<div class="rangee"><div class="grandit maj-dans-profil">${corps(c)}</div></div>`
         : `<div class="rangee"><div class="grandit"><b>${esc(t("maj.titre", "Mises à jour"))}</b><small>${esc(quand)}</small></div>
@@ -90,6 +98,8 @@ export function misesAJour({ api, esc, toast, avecEmpreinte, enPremier }) {
     async charger() { try { recevoir(await api("/api/mises-a-jour")); } catch { /* verrouillé, ou vu d'ailleurs */ } },
     html: () => (M.disponible ? `<div id="maj-profil">${htmlLigne()}</div>` : ""),
     ACTIONS: {
+      async "maj-oui"() { recevoir(await envoyer("reglage", { actif: true })); toast(t("maj.oui_note", "Entendu, je te préviendrai.")); },
+      async "maj-non"() { recevoir(await envoyer("reglage", { actif: false })); toast(t("maj.non_note", "D'accord. Le bouton reste dans Profil, partie Application.")); },
       async "maj-reglage"() { recevoir(await envoyer("reglage", { actif: M.accepte !== true })); },
       async "maj-verifier"(d, el) {
         el.disabled = true; el.textContent = t("maj.verification", "Vérification…");

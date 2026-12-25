@@ -263,7 +263,7 @@ def test_parcours_bienvenue_complet_reprise_et_retour_arriere(tmp_path, monkeypa
             appairer(client, g)
             # 1. État initial
             e0 = client.get("/api/bienvenue/etat").json()
-            assert [x["id"] for x in e0["etapes"]] == [e for e in bienvenue.ETAPES if e != "mises_a_jour"]      # pas un paquet installé
+            assert [x["id"] for x in e0["etapes"]] == [e for e in bienvenue.ETAPES if e not in ("mises_a_jour", "raccourci")]      # pas un paquet installé
             assert e0["courante"] == "toi" and e0["termine"] is False
             assert e0["plateforme"] in ("linux", "windows", "macos")
             assert e0["ia_statut"] == "aucune"

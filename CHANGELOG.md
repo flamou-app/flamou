@@ -4,6 +4,13 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
+## [0.1.0-beta.4] — 25 décembre 2026
+
+### Modifié
+- **Mises à jour** : si tu passes la question au premier lancement, Flamou la repose à une ouverture suivante. Un « Non merci » est respecté.
+- Si tu as dit oui, Flamou vérifie à chaque ouverture, puis au plus une fois par jour s'il reste ouvert.
+- **Icône sur le bureau, au choix** : une case à la fin de l'installateur Windows, une question au premier lancement sous Linux (et un bouton dans Profil › Application). Flamou reste dans la recherche du PC dans tous les cas.
+
 ## [0.1.0-beta.3] — 24 décembre 2026
 
 ### Corrigé

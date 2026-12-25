@@ -382,7 +382,7 @@ def test_interface_capacites_et_branchements(g):
 
     # Service worker et serveur statique
     assert '"/s/capacites.js"' in sw
-    assert 'const CACHE = "guilde-v120";' in sw
+    assert 'const CACHE = "guilde-v122";' in sw
     client = TestClient(creer_app(g, None, {"testserver"}))
     r = client.get("/s/capacites.js")
     assert r.status_code == 200 and "export function capacites" in r.text
