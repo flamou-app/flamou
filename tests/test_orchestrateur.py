@@ -152,3 +152,38 @@ def test_conversations_frequentes_rechauffees_au_reveil(g, faux):
     assert len(faux.rechauffages) == 1                      # seulement le chef
     etats = {r["fil"]: json.loads(r["resultat"]) for r in g.base.tous("SELECT * FROM file WHERE type='rechauffage'")}
     assert etats["prive:specialiste"] == {"deja_chaude": True}
+
+
+def test_l_ecran_passe_devant_les_lectures_d_avance(g):
+    from guilde.orchestrateur import Orchestrateur
+    o = Orchestrateur(g.moteur)
+    g.equipe.enfiler("rechauffage", "majordome", "prive:majordome")
+    o._en_cours_loc = {"type": "rechauffage"}
+    assert [r["type"] for r in o._executables()] == ["rechauffage"]
+    with o.passer_devant():
+        assert o._annul_loc.levee and o._executables() == []      # coupée, et aucune autre ne démarre entre-temps
+    assert len(o._executables()) == 1
+    o._annul_loc.baisser()
+    o._en_cours_loc = {"type": "message"}
+    with o.passer_devant():
+        assert not o._annul_loc.levee                             # un vrai travail continue
+
+
+def test_un_echec_efface_la_bulle_en_cours(g, faux, monkeypatch):
+    def casse(messages, outils):
+        raise RuntimeError("boum")
+    faux.repondre, direct = casse, []
+    orch = g.orchestrateur()
+    orch.diffuseurs.append(lambda fil, t, a, x: direct.append((fil, t, a)))
+    monkeypatch.setattr(orch._stop, "wait", lambda d=None: orch._stop.is_set() or time.sleep(min(d or 0, .05)))
+    orch.demarrer()
+    try:
+        g.equipe.publier("prive:majordome", "utilisateur", "Bonjour")
+        for _ in range(300):
+            if ("prive:majordome", "rien", "agent:majordome") in direct:
+                break
+            time.sleep(.05)
+    finally:
+        orch.arreter()
+    assert direct[-1] == ("prive:majordome", "rien", "agent:majordome")
+    assert "n'a pas pu répondre" in g.base.un("SELECT texte FROM journal WHERE auteur='guilde' ORDER BY id DESC LIMIT 1")["texte"]

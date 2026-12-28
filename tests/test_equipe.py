@@ -469,7 +469,7 @@ def test_echec_definitif_bloque_la_tache_et_previent(eq, faux):
     finally:
         orch.arreter()
     t = eq.equipe.tache(n)
-    assert t["statut"] == "bloquee" and "erreur technique" in t["raison_blocage"]
+    assert t["statut"] == "bloquee" and "n'a pas pu continuer. Un problème inattendu" in t["raison_blocage"]
     assert any("ALERTE : T-1" in x for _, x in textes(eq, "salon:atelier"))
 
 

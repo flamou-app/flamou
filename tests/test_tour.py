@@ -2,6 +2,7 @@
 
 import json
 
+import pytest
 from conftest import appel
 from guilde.fiches import charger_agent
 
@@ -98,6 +99,43 @@ def test_garde_fou_tourne_en_rond(g, faux):
     faux.repondre = repondre
     r = parler(g, "Cherche sans fin", 1)
     assert r.appels == 6 and r.texte.startswith("Je tourne en rond")       # averti à 3, arrêté à 6
+
+
+def pages(g, monkeypatch, statut):
+    """Un agent qui ouvre des adresses toutes différentes ; statut(n) : ce que répond la n-ième (None : l'outil échoue)."""
+    n = iter(range(1, 999))
+    executer = g.outils.executer
+
+    def lire(nom, a, ctx, valide=False):
+        if nom != "web_lire":
+            return executer(nom, a, ctx, valide)
+        s = statut(next(n))
+        return json.dumps({"erreur": "site injoignable"} if s is None else {"contenu": "x", "statut": s, "url": "https://a.example/"})
+    monkeypatch.setattr(g.outils, "executer", lire)
+
+
+def ouvrir_sans_fin(msgs, outils, sites_varies=False):
+    if "[Guilde] Arrête-toi" in str(msgs[-1].get("content")):
+        return {"role": "assistant", "content": msgs[-1]["content"]}
+    url = f"https://a{len(msgs)}.example/" if sites_varies else f"https://a.example/{len(msgs)}"
+    return {"role": "assistant", "content": "", "tool_calls": [appel("web_lire", url=url)]}
+
+
+@pytest.mark.parametrize("statut", [404, None])
+def test_pages_introuvables_a_la_suite_il_s_arrete(g, faux, monkeypatch, statut):
+    pages(g, monkeypatch, lambda n: statut)
+    faux.repondre = ouvrir_sans_fin
+    r = parler(g, "Cherche un modèle", 1)
+    assert r.appels == 8 and "restent introuvables" in r.texte          # averti à 5, arrêté à 8
+
+
+def test_une_page_trouvee_remet_le_compte_a_zero(g, faux, monkeypatch):
+    # Une bonne page sur cinq, sur des sites variés : une vraie recherche (le budget par site n'entre pas en jeu).
+    pages(g, monkeypatch, lambda n: 200 if n % 5 == 0 else 404)
+    faux.repondre = lambda msgs, outils: ({"role": "assistant", "content": "Trouvé."} if sum(m["role"] == "tool" for m in msgs) == 20
+                                          else ouvrir_sans_fin(msgs, outils, sites_varies=True))
+    r = parler(g, "Cherche un modèle", 1)
+    assert r.texte == "Trouvé." and r.appels == 20 and "introuvables" not in str(g.base.messages("majordome", "prive:majordome"))
 
 
 def test_averti_il_change_de_piste_et_finit(g, faux):

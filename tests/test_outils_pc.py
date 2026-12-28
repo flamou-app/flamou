@@ -338,3 +338,15 @@ def test_filtrage_outils_inactifs_et_os_dans_contexte(g, monkeypatch):
     assert "Système de ce PC :" in texte_regles
     assert any(os_nom in texte_regles for os_nom in ("Linux", "Windows", "macOS"))
 
+
+
+def test_un_site_en_panne_ne_fait_pas_echouer_la_reponse(g, monkeypatch):
+    import httpx
+
+    from guilde import pc_outils
+
+    def panne(*a, **k):
+        raise httpx.ConnectError("certificate verify failed: Hostname mismatch")
+    monkeypatch.setattr(pc_outils, "web_lire", panne)
+    r = _outil(g, "web_lire", url="https://meteo.example/amiens")
+    assert "certificate verify failed" in r["erreur"] and "autre source" in r["conseil"]

@@ -61,6 +61,18 @@ def test_routine_horaire_silencieuse_puis_qui_signale(g, faux):
     assert g.routines.lister()[-1]["historique"][0]["resultat"] == "signale"
 
 
+def test_une_routine_n_envoie_jamais_les_notes_internes(g, monkeypatch):
+    """Conversation résumée après la réponse : le dernier texte de l'agent dans le journal est une note pour lui-même."""
+    g.routines.enregistrer("veille", {"agent": "majordome", "quand": "chaque jour 07:30", "consigne": "Regarde."})
+    fil = g.routines.fil("veille", "majordome").id
+    g.base.journaliser(fil, "agent:majordome", "Ton imprimante a fini.", "message")
+    g.base.journaliser(fil, "agent:majordome", "Contexte : l'utilisateur demande…", "resume")
+    monkeypatch.setattr(g.moteur, "tour", lambda *a, **k: None)          # déjà répondu avant une coupure
+    g.routines.declencher("veille")
+    executer_file(g)
+    assert len(m := messages_utilisateur(g)) == 1 and "a fini" in m[0] and "Contexte" not in m[0]
+
+
 def test_point_du_matin_silencieux_sans_nouvelles(g, faux):
     g.routines.declencher("matin")
     n = len(faux.requetes)

@@ -229,3 +229,14 @@ def test_modele_sans_outils_conversation_retranscrite(client, serveur):
     assert '<resultat id="a1">' in corps["messages"][1]["content"]
     assert r.message["content"] == "Je note." and r.tool_calls[0]["function"]["name"] == "noter_souvenir" and vu == ["Je note."]
     assert client.rechauffer(historique, outils, "courant", 512)["jetons"] == 0
+
+
+def test_rechauffage_repart_de_ce_que_la_place_contient(client, serveur):
+    """Une place reprise de la réserve (socle ou conversation) : aucune tranche plus courte que ce qu'elle contient,
+    sinon ce modèle en partie récurrent relirait tout."""
+    client.rechauffer([{"role": "user", "content": "x"}], None, "courant", tranche=40, deja=50)
+    prompts = [len(c["prompt"]) for c in serveur.corps if c["chemin"] == "/completion"]
+    assert prompts == [90, 100]
+    serveur.corps.clear()
+    bilan = client.rechauffer([{"role": "user", "content": "x"}], None, "courant", tranche=40, deja=100)
+    assert bilan["complet"] and not [c for c in serveur.corps if c["chemin"] == "/completion"]

@@ -80,6 +80,7 @@ Implemented in `guilde/machine.py`, `guilde/catalogue.py`, `guilde/moteur_local.
   5. `fil_rouge` (structured YAML never summarized)
   - Plus "sleep" consolidation (deduplication, contradiction checks, counters, daily summary).
 - **Routines (`guilde/routines.py`, `guilde/pages.py`)**: configured in `donnees/routines.yaml`, triggered on schedule or events (`tache_terminee`, `tache_bloquee`, `fichier:<path>`, `webhook`, watched `page:<url>`), assignable to an agent or a room; `RIEN` response produces complete silence.
+- **Reminders (`guilde/rappels.py`, `guilde/heures.py`)**: created by talking to an agent (`rappel` tool) or from the Reminders page; French and English times, always repeated back; desktop notification, Web Push and in-app card, once per device; missed reminders announced once on return; can hand work to an agent as an ordinary task, with the usual approvals.
 
 ## 6. Security Model
 

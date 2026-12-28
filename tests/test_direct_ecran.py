@@ -21,7 +21,7 @@ from guilde.web.ecran import FRONTIERE_GST, FluxEcran, SourcePipeWire, lire_tram
 from guilde.web.serveur import creer_app
 
 try:
-    from jeepney import MessageType               # D-Bus : Linux seulement
+    from jeepney import FileDescriptor, MessageType               # D-Bus : Linux seulement
 except ImportError:
     MessageType = None
 sans_dbus = pytest.mark.skipif(MessageType is None, reason="jeepney (D-Bus Linux) absent")
@@ -135,7 +135,7 @@ class _FauxBusScreenCast:
             r_fd, w_fd = os.pipe()
             os.close(w_fd)
             self._pipes_ouverts.append(r_fd)
-            return SimpleNamespace(body=(r_fd,), fds=[r_fd])
+            return SimpleNamespace(body=(FileDescriptor(r_fd),))      # comme jeepney : dans le corps, sans attribut fds
 
         raise AssertionError(f"Appel D-Bus inattendu : {iface}.{methode}")
 
@@ -635,3 +635,15 @@ def test_bureau_windows_capturer_jpeg_sans_agrandir(monkeypatch):
     monkeypatch.setattr(PIL.ImageGrab, "grab", lambda all_screens=False: petit, raising=False)
     im = Image.open(io.BytesIO(bw.capturer_jpeg(1000)))
     assert im.format == "JPEG" and im.size == (640, 480)
+
+
+@sans_dbus
+def test_accord_donne_pendant_l_arret(tmp_path):
+    """L'accord de GNOME arrive alors que Flamou s'arrête : aucune capture ne doit lui survivre."""
+    fab = _FabriquePipeWire()
+    lances = []
+    s = SourcePipeWire(tmp_path, ouvrir_bus=fab.ouvrir_bus, lancer_gst=lambda *a: lances.append(a))
+    s.terminer()
+    with pytest.raises(ValueError, match="interrompu"):
+        s.acquerir()
+    assert not lances and all(b.fermee and b.sessions_fermees for b in fab.bus_ouverts) and fab.bus_ouverts

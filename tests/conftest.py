@@ -2,6 +2,7 @@
 
 import os
 os.environ["GUILDE_TROUSSEAU"] = "memoire"   # jamais le vrai trousseau dans les tests
+os.environ["GUILDE_NOTIFICATIONS_PC"] = "non"   # ni de vraie notification sur le bureau
 os.environ.pop("GUILDE_PORT", None)   # le port d un serveur d essai lancé dans ce terminal ne change pas les tests
 import tempfile
 os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp(prefix="guilde-programme-")   # ni les vrais modèles, ni le vrai moteur
