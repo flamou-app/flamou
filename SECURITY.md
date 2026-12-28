@@ -30,6 +30,13 @@ l'action elle-même.
 | Secrets à part | Mots de passe et clés dans le trousseau du système. Les commandes et les applications démarrent sans tes variables secrètes, et git sans tes identifiants |
 | Navigateur | Un agent n'agit que dans ses onglets, jamais dans un champ de mot de passe ou de carte bancaire, ni sur un site que tu interdis (redirections comprises), ni dans l'interface de Flamou |
 | Interface | Écoute sur ce PC seulement (et Tailscale si tu le règles). Appareils appairés par un code ; hôte et origine vérifiés |
+| Barre rapide | Un appareil appairé comme un autre, sur ce PC seulement. Elle annonce une demande d'accord sans pouvoir la donner, et n'a droit qu'au micro ([docs/BARRE.md](docs/BARRE.md)) |
+| Montre-moi | L'image de l'écran ne va qu'à un modèle de ce PC, reste en mémoire et s'oublie. Seule la fenêtre de bureau peut la demander. Le guide montre, il n'agit jamais ([docs/MONTRE.md](docs/MONTRE.md)) |
+| Mains libres | Le micro ne s'ouvre qu'au clic et un panneau le montre tant qu'il est ouvert ; le son n'est pas gardé. Une demande dite a les droits d'un message écrit, et aucun accord ne se donne à la voix ([docs/MAINS-LIBRES.md](docs/MAINS-LIBRES.md)) |
+| Modèle de secours | Passer du modèle de ce PC à une IA en ligne demande un accord, par conversation ou une fois pour toutes ; l'accord par conversation tombe au retour du modèle ([docs/SOLIDITE.md](docs/SOLIDITE.md)). |
+| Rapport de panne | Écrit à la demande, montré avant d'être copié, envoyé nulle part. Aucune conversation ; clés, adresses et noms retirés. |
+| Prévisions météo | Une recherche web qui parle de météo envoie le nom du lieu, rien d'autre, à Open-Meteo (geocoding-api.open-meteo.com et api.open-meteo.com). |
+| Compétences écrites | Ajoutées par l'utilisateur seul, après relecture du texte exact. Aucun programme installé ; la conversation qui en lit une est marquée « contenu externe ». |
 | Données | Sauvegarde avant chaque mise à niveau ; aucune sauvegarde ne contient de mot de passe |
 | Pièces jointes | Un PDF est lu dans un programme à part, sans tes variables secrètes et avec un délai : un PDF piégé ou trop lourd n'atteint pas Flamou |
 
@@ -60,7 +67,9 @@ l'action elle-même.
 - **Hors du bac à sable, savoir si une commande va sur Internet se devine à son texte.** Dans le bac à sable, c'est sûr.
 - **Une application marquée `externe: false`** (`outils-mcp.yaml`) est crue sur parole : réserve-le aux logiciels de ce PC.
 - **Un programme malveillant déjà sur ton PC**, avec ta session, peut lire les données de Flamou : elles ne sont pas chiffrées.
-- **IA externes.** Si tu choisis Claude ou une autre IA en ligne, la conversation part chez cette société.
+- **IA externes.** Si tu choisis Claude ou une autre IA en ligne, la conversation part chez cette société, avec les consignes de l'agent : elles contiennent ton profil et le matériel du PC (processeur, mémoire, carte graphique).
+- **Adresse `flamou:` (Windows).** Les boutons des notifications passent par elle. Un site peut aussi l'appeler : sans le jeton tiré au sort
+  pour cette notification, qui ne sert qu'une fois, elle ne fait qu'ouvrir Flamou, et rien de l'adresse ne lui est transmis.
 - **Windows** : essayé dans un Windows 11 jetable (installation, fenêtre, bac à sable par WSL 2, « Tout le PC » en PowerShell :
   voir docs/ESSAIS-WINDOWS.md),
   pas encore sur du matériel varié ni avec une carte graphique. **macOS** : pas de bac à sable, donc pas de commandes, sauf pour un agent qui a « Tout le PC ».

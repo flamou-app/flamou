@@ -15,6 +15,7 @@ const YEUX = {
 
 const FORMES_4D = { tesseract: 0, cellules16: 1, cellules24: 2, glome: 3, cellules5: 4, duocylindre: 5, clifford: 6,
   etoile4d: 7, spheretore: 8, berlingot4d: 9, hypergoutte: 10, haricot4d: 11, baie120: 12, klein: 13 };
+let ips = IPS, minuteur = 0;
 let gl = null, prog = null, loc = {}, prog4d = null, loc4d = {}, vbo4d = null, toile = null, planche = PLANCHE;
 const maillages = new Map(), avatars = new Map(), cerveaux = new Map();
 let numImage = 0, idPhase = 0;
@@ -61,7 +62,7 @@ export function demarrer3D() {
 
 function arreter() {
   actif = false;
-  cancelAnimationFrame(boucle); boucle = 0;
+  cancelAnimationFrame(boucle); clearTimeout(minuteur); boucle = 0;
   obsVisible?.disconnect(); obsPage?.disconnect();
   ecouteurs(false);
   for (const [el, f] of avatars) { f.toile.remove(); el.classList.remove("en-3d"); }
@@ -315,6 +316,16 @@ function relancer() {
   boucle = requestAnimationFrame(image);
 }
 
+// Dans la fenêtre transparente du bureau, chaque demande d'image redessine tout l'écran (jusqu'à 60 fois par seconde) :
+// à cadence réduite, on attend avec un minuteur au lieu de demander des images pour rien.
+export function cadencer3D(n) { ips = max(4, min(IPS, n)); }
+
+function patienter(ms) {
+  if (ips === IPS) { boucle = requestAnimationFrame(image); return; }
+  boucle = -1;
+  minuteur = setTimeout(() => { boucle = actif ? requestAnimationFrame(image) : 0; }, max(0, ms - 6));
+}
+
 function image(maintenant) {
   boucle = 0;
   if (!actif || pause()) return;
@@ -322,7 +333,7 @@ function image(maintenant) {
   const fixe = calme();
   let encore = false;
   const dt = min((maintenant - dernier) / 1000, 0.2);
-  if (!fixe && maintenant - dernier < 1000 / IPS - 2) { boucle = requestAnimationFrame(image); return; }
+  if (!fixe && maintenant - dernier < 1000 / ips - 2) { patienter(1000 / ips - (maintenant - dernier)); return; }
   dernier = maintenant; numImage++;
   if (souris && !fixe && maintenant - souris.t < 3000)
     for (const [cle, d] of versPoint(souris.x, souris.y, (dist, w) => dist < max(180, w * 3))) {

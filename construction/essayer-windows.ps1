@@ -8,6 +8,8 @@ $nom = 'Flamou'
 $programme = "$env:LOCALAPPDATA\Programs\$nom"
 $donnees = "$env:LOCALAPPDATA\Guilde\donnees"
 $cle = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$nom"
+$notif = "HKCU:\Software\Classes\AppUserModelId\$nom"
+$adresse = 'HKCU:\Software\Classes\flamou'
 
 function Verifier($texte, $vrai) { if ($vrai) { Write-Output "ok   $texte" } else { Write-Output "NON  $texte"; exit 1 } }
 function Attendre($secondes, [scriptblock]$quoi) {
@@ -33,6 +35,7 @@ if (Test-Path "$env:LOCALAPPDATA\Guilde") { Write-Output "Il y a déjà des donn
 Verifier 'installation silencieuse' ((Installer) -eq 0)
 Verifier 'programme, menu et bureau' ((Test-Path "$programme\$nom.exe") -and (Test-Path "$([Environment]::GetFolderPath('Programs'))\$nom.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\$nom.lnk"))
 Verifier 'inscrit dans Applications' ((Get-ItemProperty $cle).DisplayName -eq $nom)
+Verifier 'notifications à son nom, avec leurs boutons' ((Test-Path $notif) -and (Test-Path "$adresse\shell\open\command"))
 & "$programme\python\python.exe" -I -X utf8 -c "import guilde.app, guilde.web.serveur, sqlite3, ssl, cryptography, webauthn"
 Verifier 'Python embarqué et bibliothèques' ($LASTEXITCODE -eq 0)
 $git = "$programme\git\cmd\git.exe"; $depot = "$env:TEMP\flamou-essai-git"
@@ -57,6 +60,7 @@ Verifier 'redémarre' (Attendre 60 { Repond })
 
 Verifier 'désinstallation pendant que ça tourne' (Desinstaller '/S')
 Verifier 'rien ne tourne' ((Lances) -eq 0)
+Verifier 'notifications et leur adresse retirées' (-not ((Test-Path $notif) -or (Test-Path $adresse)))
 Verifier 'données encore gardées' (Test-Path "$donnees\guilde.sqlite")
 Verifier 'ni menu, ni bureau, ni liste des applications' (-not ((Test-Path "$([Environment]::GetFolderPath('Programs'))\$nom.lnk") -or (Test-Path "$([Environment]::GetFolderPath('Desktop'))\$nom.lnk") -or (Test-Path $cle)))
 

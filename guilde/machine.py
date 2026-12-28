@@ -1,12 +1,13 @@
 """Ce que ce PC peut faire tourner : mémoire, carte graphique, processeur, place sur le disque.
 
-Tout est lu sur le PC et y reste : rien n'est envoyé. Une puce graphique intégrée au processeur ne compte pas comme une
+Tout est lu sur le PC. Les agents en connaissent l'essentiel (en_clair) : une IA en ligne choisie pour une conversation le reçoit donc. Une puce graphique intégrée au processeur ne compte pas comme une
 carte : elle partage la mémoire du PC.
 
 Windows : lu dans le registre et par l'API du système, essayé dans un Windows 11 jetable (docs/ESSAIS-WINDOWS.md). GUILDE_MACHINE (fichier JSON) remplace les mesures :
 pour les essais, voir un autre PC que le sien.
 """
 
+import functools
 import json
 import os
 import platform
@@ -299,6 +300,26 @@ def analyser(disque: Path, relire: bool = False) -> dict:
         d["carte"] = None
     d["utile"] = max(0, d["memoire"] - RESERVE_PC) + (max(0, d["carte"]["memoire"] - RESERVE_CARTE) if d["carte"] else 0)
     return d
+
+
+def en_clair() -> str:
+    """Le matériel en une ligne, pour les agents. Seulement ce qui ne change pas : la ligne est dans leurs consignes, gardées en cache."""
+    return _en_clair(os.environ.get("GUILDE_MACHINE") or "")
+
+
+@functools.lru_cache(maxsize=4)
+def _en_clair(_simulee: str) -> str:
+    try:
+        d = analyser(Path.home())
+    except Exception:  # noqa: BLE001 — une mesure ratée n'empêche pas un agent de travailler
+        return ""
+    c = d["carte"]
+    if c:
+        nom = c["nom"] if c["nom"].lower().startswith(c["marque"].lower()) else f"{c['marque']} {c['nom']}"
+        carte = f"carte graphique {nom} avec {go(c['memoire'])} de mémoire vidéo"
+    else:
+        carte = "pas de carte graphique dédiée"
+    return f"processeur {d['processeur']} ({d['coeurs']} cœurs), {go(d['memoire'])} de mémoire, {carte}"
 
 
 def mesuree() -> bool:

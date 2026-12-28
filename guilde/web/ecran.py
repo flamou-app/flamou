@@ -155,16 +155,16 @@ def _redimensionner_jpeg(brut: bytes, largeur: int) -> bytes:
         raise ValueError(f"image d'écran illisible : {e}") from None
 
 
-def _commande_gstreamer(pw_fd: int, node_id: int) -> list[str]:
+def _commande_gstreamer(pw_fd: int, node_id: int, largeur: int | None = 1280, fps: int = 10, qualite: int = 75) -> list[str]:
+    """largeur None : la taille de l'écran (« Montre-moi » lit de petits textes)."""
     return [
         "gst-launch-1.0", "-q",
         "pipewiresrc", f"fd={pw_fd}", f"path={node_id}", "do-timestamp=true", "keepalive-time=1000",
         "!", "videorate",
-        "!", "video/x-raw,framerate=10/1",
-        "!", "videoscale",
-        "!", "video/x-raw,width=1280",
+        "!", f"video/x-raw,framerate={fps}/1",
+        *(("!", "videoscale", "!", f"video/x-raw,width={largeur}") if largeur else ()),
         "!", "videoconvert",
-        "!", "jpegenc", "quality=75",
+        "!", "jpegenc", f"quality={qualite}",
         "!", "multipartmux", f"boundary={FRONTIERE_GST.decode()}",
         "!", "fdsink", "fd=1",
     ]
@@ -190,6 +190,9 @@ class _ClientFlux:
 _CLIENT_VIDE = _ClientFlux()
 
 
+_ACCORD = threading.Lock()       # l'accord gardé ne sert qu'une fois, GNOME en rend un autre : deux ouvertures à la fois le perdraient
+
+
 class SourcePipeWire:
     """Session ScreenCast D-Bus + pipeline GStreamer partagé, fermé dès 0 client actif."""
 
@@ -201,13 +204,17 @@ class SourcePipeWire:
         lancer_gst: Callable[[list[str], int], object] | None = None,
         delai_start: float = DELAI_PORTAIL_START,
         delai_premiere_trame: float = DELAI_PREMIERE_TRAME,
+        curseur: bool = True,
+        **image,
     ):
+        self._curseur, self._reglage_image = curseur, image          # image : largeur, fps, qualite
         self._fichier_jeton = Path(donnees) / FICHIER_JETON if donnees is not None else None
         self._ouvrir_bus = ouvrir_bus
         self._lancer_gst = lancer_gst
         self._delai_start = float(delai_start)
         self._delai_premiere_trame = float(delai_premiere_trame)
 
+        self._fini = False
         self._verrou = threading.Lock()
         self._cond = threading.Condition()
         self._clients: int = 0
@@ -302,6 +309,10 @@ class SourcePipeWire:
         session: str | None = None
         pw_fd: int | None = None
         try:
+            if self._ouvrir_bus is None:
+                # Le nom que GNOME montre dans sa demande, d'après flamou.desktop. Sans fiche, ou sur un vieux portail, il refuse : on continue.
+                registre = DBusAddress(_PORTAIL_CHEMIN, bus_name=_PORTAIL_BUS, interface="org.freedesktop.host.portal.Registry")
+                conn.send_and_get_reply(new_method_call(registre, "Register", "sa{sv}", ("flamou", {})), timeout=10)
             code, s = self._requete_portail(
                 conn,
                 "CreateSession",
@@ -317,7 +328,7 @@ class SourcePipeWire:
             options_sources: dict[str, tuple[str, object]] = {
                 "types": ("u", 1),          # MONITOR
                 "multiple": ("b", False),
-                "cursor_mode": ("u", 2),    # EMBEDDED
+                "cursor_mode": ("u", 2 if self._curseur else 1),    # EMBEDDED ou HIDDEN
                 "persist_mode": ("u", 2),   # mémoriser jusqu'à révocation
             }
             jeton_sauve = self._lire_jeton()
@@ -357,7 +368,8 @@ class SourcePipeWire:
                 new_method_call(adresse, "OpenPipeWireRemote", "oa{sv}", (session, {})),
                 timeout=10,
             )
-            fds = getattr(reponse, "fds", None) or []
+            # jeepney rend le descripteur dans le corps du message, pas à part.
+            fds = [x for x in reponse.body if hasattr(x, "to_raw_fd")] or getattr(reponse, "fds", None) or []
             if not fds:
                 raise ValueError("descripteur PipeWire absent de la réponse du portail")
             fd_obj = fds[0]
@@ -393,8 +405,13 @@ class SourcePipeWire:
 
     # --- cycle de vie du pipeline ---
     def _demarrer_verrouille(self) -> None:
-        conn, session, node_id, pw_fd = self._ouvrir_session_portail()
-        cmd = _commande_gstreamer(pw_fd, node_id)
+        with _ACCORD:
+            conn, session, node_id, pw_fd = self._ouvrir_session_portail()
+        if self._fini:                            # accord donné pendant que Flamou s'arrête : la capture lui survivrait
+            os.close(pw_fd)
+            self._fermer_dbus(conn, session)
+            raise ValueError("partage d'écran interrompu")
+        cmd = _commande_gstreamer(pw_fd, node_id, **self._reglage_image)
         try:
             if self._lancer_gst is not None:
                 proc = self._lancer_gst(cmd, pw_fd)
@@ -514,6 +531,10 @@ class SourcePipeWire:
         with self._verrou:
             self._clients = 0
             self._fermer_verrouille()
+
+    def terminer(self) -> None:
+        """Flamou s'arrête : plus aucune capture ne démarre, même si un accord arrive maintenant."""
+        self._fini = True
 
     def attendre_trame(self, apres_seq: int, largeur: int, delai: float) -> tuple[int, bytes] | None:
         """Attend une trame de séquence > apres_seq (jusqu'à delai s). None si délai expiré sans erreur."""

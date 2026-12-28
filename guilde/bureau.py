@@ -474,11 +474,15 @@ class Bureau:
 
     def cadre(self, args: dict) -> list | None:
         """Où est l'élément visé, [x, y, largeur, hauteur] en pixels (pour le compagnon à l'écran et le mode guide)."""
+        ext = self.situer(args)
+        return ext[0] if ext is not None else None
+
+    def situer(self, args: dict) -> tuple[list[int], str] | None:
+        """Le cadre de l'élément visé et son repère : « ecran », ou « fenetre » quand Wayland cache la place de la fenêtre."""
         if args.get("application") == ECRAN:
             return None
         b, p, role, *_ = self.cible(args.get("application"), args.get("ref"))
-        ext = self._extents(b, p, role)
-        return ext[0] if ext is not None else None
+        return self._extents(b, p, role)
 
     def _trouver_element(self, application: str, element) -> tuple:
         """Retrouve un élément par numéro [n] ou par libellé sans agir dessus."""
@@ -507,13 +511,21 @@ class Bureau:
                     return trouve
         raise ValueError(f"élément « {cible} » introuvable dans {application}")
 
-    def guider(self, application: str, element, conseil: str = "", duree_ms: int = 6000) -> dict:
-        """Mode Guide : repère un élément sans cliquer et diffuse son rectangle (événement guide_surligner)."""
+    def guider(self, application: str, element, conseil: str = "", duree_ms: int = 6000, chercher=None) -> dict:
+        """Mode Guide : repère un élément sans cliquer et diffuse son rectangle (événement guide_surligner).
+        chercher(texte) : le retrouve sur l'image de l'écran, quand Wayland cache sa place."""
         b, p, role, nom, *_ = self._trouver_element(application, element)
         ext = self._extents(b, p, role)
         if ext is None or ext[0][2] <= 0 or ext[0][3] <= 0:
             raise ValueError(f"position indisponible pour « {nom} » dans {application}")
         (x, y, w, h), repere = ext
+        if repere == "fenetre" and chercher is not None:
+            try:
+                vu = chercher(f"{nom} ({role}), dans la fenêtre {application}")
+            except (ValueError, OSError):
+                vu = None                                  # pas de vision, partage refusé : la place donnée par l'application, et son repère
+            if vu:
+                (x, y, w, h), repere = vu, "ecran"
         duree = max(500, min(int(duree_ms or 6000), 30000))
         texte_conseil = str(conseil or "").strip()
         evenement = {

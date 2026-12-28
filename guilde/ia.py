@@ -98,6 +98,9 @@ def effacer_partiel(dossier: Path) -> None:
         dossier.rmdir()
 
 
+NOUVEL_ESSAI = 2.0           # secondes avant le second essai d'une IA en ligne
+
+
 class ErreurIA(ValueError):
     """L'IA demandée ne peut pas répondre maintenant (pas de clé, plafond, clé refusée…)."""
 
@@ -200,6 +203,7 @@ class IA:
         self._source: tuple[str, object | None] = ("", None)
         self._arret = threading.Event()
         self._en_route: list[threading.Thread] = []
+        self._reprise: threading.Thread | None = None
         self._comptes = threading.Lock()
         self.sur_alerte = lambda texte: None       # budget bientôt atteint, ou atteint
 
@@ -415,14 +419,19 @@ class IA:
     def reprendre(self) -> None:
         """Au démarrage de Guilde (en arrière-plan) : le modèle choisi repart, les téléchargements coupés continuent."""
         self._arret.clear()
-        threading.Thread(target=self._reprendre, name="reprise-ia", daemon=True).start()
+        self._reprise = threading.Thread(target=self._reprendre, name="reprise-ia", daemon=True)
+        self._reprise.start()
 
     def _reprendre(self) -> None:
         self.machine()                    # mesuré une fois ici : l'interface n'attend pas
+        if self._arret.is_set():
+            return                        # déjà refermé : la base ne répond plus
         self.inacheves()
         for t in list(self.telechargements.values()):
             if t["etat"] == "interrompu":
                 self.relancer(t["id"])
+        if self._arret.is_set():
+            return
         modele = None if self.config().get("source") else self.voulu()
         if modele is not None and not self.moteur.retrouver(modele["fichier"]) and not self.moteur.repond():
             self._demarrer(modele)
@@ -440,6 +449,13 @@ class IA:
         self.moteur.arreter()
         for t in self._en_route:
             t.join(5)
+        self.attendre_reprise()
+
+    def attendre_reprise(self) -> None:
+        """La reprise lancée au démarrage est finie, ou s'arrête : à attendre avant de fermer la base."""
+        self._arret.set()
+        if self._reprise is not None and self._reprise is not threading.current_thread():
+            self._reprise.join(10)
 
     def machine(self) -> dict:
         return pc.analyser(self.dossier_modeles())
@@ -899,11 +915,19 @@ class IA:
         res: dict = {}
 
         def appeler():
-            try:
-                res["r"] = self._http.post(f"{FOURNISSEURS[f]['url']}/chat/completions", headers=self._entetes(f, cle),
-                                           json=corps, timeout=300)
-            except httpx.HTTPError as ex:
-                res["e"] = ex
+            for essai in (1, 2):
+                res.clear()
+                try:
+                    res["r"] = self._http.post(f"{FOURNISSEURS[f]['url']}/chat/completions", headers=self._entetes(f, cle),
+                                               json=corps, timeout=300)
+                except httpx.HTTPError as ex:
+                    res["e"] = ex
+                # Un accroc passager (pas connecté, serveur débordé) : un seul nouvel essai. Jamais après une attente trop
+                # longue ou une limite d'usage : la réponse a pu être facturée, ou le sera encore refusée.
+                passager = isinstance(res.get("e"), httpx.ConnectError) or ("r" in res and res["r"].status_code in (502, 503, 529))
+                if not passager or essai == 2 or (annulation is not None and annulation.levee):
+                    return
+                time.sleep(NOUVEL_ESSAI)
         t = threading.Thread(target=appeler, daemon=True)
         t.start()
         while t.is_alive():

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import yaml
 
+from . import barre
 from .produit import PRODUIT
 from .fichiers import ecrire_atomique
 from .bac import Acces, verifier_dossier
@@ -36,6 +37,10 @@ ENTETE = f"# Réglages de {PRODUIT}, choisis dans l'interface (Profil › Permis
 SANS_NOM = "L'utilisateur"
 ADRESSES = ("tu", "vous")
 LONGUEUR_NOM = 40
+
+
+PRESENCES_BUREAU = ("jamais", "travail", "toujours")
+PETIT_MODELE = ("auto", "oui", "non")       # profil « petit modèle » (profils.petit) : selon le modèle, ou forcé
 
 
 class Reglages:
@@ -141,6 +146,70 @@ class Reglages:
             raise ValueError(f"langue : {', '.join(LANGUES_SUPPORTEES)}")
         self.ecrire({**self.lire(), "langue": code})
         return code
+
+    # --- les agents visibles sur le bureau ------------------------------------------------
+
+    def presence_bureau(self) -> str:
+        """Quand les agents se montrent sur l'écran du PC : jamais, au travail (par défaut) ou toujours."""
+        v = self.lire().get("presence_bureau")
+        return v if v in PRESENCES_BUREAU else PRESENCES_BUREAU[1]
+
+    def regler_presence_bureau(self, quand: str) -> str:
+        if quand not in PRESENCES_BUREAU:
+            raise ValueError(f"présence : {', '.join(PRESENCES_BUREAU)}")
+        self.ecrire({**self.lire(), "presence_bureau": quand})
+        return quand
+
+    # --- la barre rapide -----------------------------------------------------------------
+
+    def raccourci(self, quoi: str) -> dict:
+        """{actif, touches, refus} : un raccourci clavier global (« barre_rapide », active d'office, ou « montre »). GNOME demande un
+        accord quand il est posé. refus : combien de fois cet accord a été refusé. GNOME garde un refus en mémoire sous le nom du
+        raccourci : le nombre entre dans ce nom, et la question revient quand l'utilisateur réactive."""
+        b = self._bloc(quoi)
+        try:
+            touches = barre.normaliser(b.get("touches"))
+        except ValueError:
+            touches = barre.DEFAUTS[quoi]
+        refus = b.get("refus")
+        return {"actif": b["actif"] is True if "actif" in b else quoi in barre.D_OFFICE, "touches": touches,
+                "refus": refus if isinstance(refus, int) and not isinstance(refus, bool) and refus > 0 else 0}
+
+    def raccourci_choisi(self, quoi: str) -> bool:
+        """L'utilisateur s'est prononcé (ou la fenêtre du bureau pour lui) : ce n'est plus le réglage de départ."""
+        return "actif" in self._bloc(quoi)
+
+    def regler_raccourci(self, quoi: str, actif: bool | None = None, touches: str | None = None, refuse: bool = False) -> dict:
+        r = self.raccourci(quoi)
+        if actif is not None:
+            r["actif"] = actif is True
+        if touches is not None:
+            r["touches"] = barre.normaliser(touches)
+        if refuse:
+            r = {**r, "actif": False, "refus": r["refus"] + 1}
+        self.ecrire({**self.lire(), quoi: r})
+        return r
+
+    def barre_rapide(self) -> dict:
+        return self.raccourci("barre_rapide")
+
+    def regler_barre_rapide(self, actif: bool | None = None, touches: str | None = None, refuse: bool = False) -> dict:
+        return self.regler_raccourci("barre_rapide", actif, touches, refuse)
+
+    # --- profil « petit modèle » ----------------------------------------------------------
+
+    def petit_modele(self) -> str:
+        """auto (selon la taille du modèle local, profils.petit), oui ou non : clé petit_modele de reglages.yaml."""
+        v = str(self.lire().get("petit_modele", "auto")).strip().lower()
+        return {"true": "oui", "false": "non"}.get(v, v) if v in (*PETIT_MODELE, "true", "false") else "auto"
+
+    def regler_petit_modele(self, choix: str) -> str:
+        """Réglé depuis l'interface (Intelligence) : auto, oui ou non."""
+        choix = str(choix or "").strip().lower()
+        if choix not in PETIT_MODELE:
+            raise ValueError(f"petit modèle : {', '.join(PETIT_MODELE)}")
+        self.ecrire({**self.lire(), "petit_modele": choix})
+        return choix
 
     # --- l'utilisateur -------------------------------------------------------------------
 

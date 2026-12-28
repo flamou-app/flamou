@@ -50,6 +50,29 @@ Chaque action est permise, à confirmer (carte de validation) ou bloquée (burea
 - Pilote : python -m guilde.bureau_pilote accord, puis accepter la fenêtre de contrôle à distance ; l'accord est
   gardé dans la base.
 
+## Les agents visibles à l'écran
+
+guilde/web/statique/presence-bureau.js, dans la fenêtre transparente overlay-pc (bureau/src/main.rs). La scène ne montre que de
+vrais événements : « outil » (accessoire et bulle), « texte » (il écrit), « etat » (il réfléchit, il attend un accord, il a
+fini), « bureau_cible » (il va à côté de l'élément touché).
+- Réglage : `presence_bureau` dans reglages.yaml (jamais, travail, toujours), POST /api/presence-bureau.
+- La bulle ne montre ni chemin complet, ni recherche dans les mails, la mémoire ou le téléphone.
+- « bureau_cible » arrive juste après l'action, avec son repère : « fenetre » (GTK 4 sous Wayland) veut dire que la place à
+  l'écran est inconnue, l'agent reste alors à son établi.
+- Coût, 4 agents au travail, fenêtre 1853 × 1048 sous GNOME Wayland : 13 % d'un cœur pour la page (81 % avant réglage). Chaque
+  image redessine tout l'écran : les accessoires avancent à 13 images par seconde, les avatars à 14.
+- **Cachés quand Flamou est devant toi** (web/premier_plan.py) : ils sont déjà dans la conversation. Réduit ou derrière une autre fenêtre, ceux qui
+  travaillent reviennent, avec l'agent de la conversation ouverte. Celui qui a fini reste dix minutes.
+- **Un clic ramène à la conversation.** Seul l'agent prend la souris (Linux) ; le reste de la fenêtre laisse passer les clics. Flamou ouvert dans
+  Chromium doit l'être en X11 (`--ozone-platform=x11`) : sous Wayland, aucune application ne peut remettre une autre fenêtre devant.
+- La voir sans lancer toute l'application : `flamou --overlay-seul --url http://127.0.0.1:8600`.
+
+- La fenêtre ne prend jamais le clavier (`focusable(false)`) : sans cela, elle devenait la fenêtre active à chaque réveil.
+- La barre ouverte par un raccourci global est une autre fenêtre : [BARRE.md](BARRE.md).
+- Montrer un bouton et guider pas à pas : [MONTRE.md](MONTRE.md).
+
+L'idée d'un compagnon présent à l'écran vient aussi de Roamies (https://github.com/KenKaiii/Roamies, AGPL-3.0) ; aucun code repris.
+
 ## Pour Flamou Avatars
 
 Événement WebSocket « bureau_cible » à chaque action : agent, application, action, cadre [x, y, l, h] (accessibilité)

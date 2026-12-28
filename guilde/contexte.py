@@ -12,7 +12,7 @@ import platform
 import sys
 from pathlib import Path
 
-from . import systeme
+from . import machine, systeme, visuels
 
 from .produit import PRODUIT
 from .fiches import Agent
@@ -60,6 +60,26 @@ Tu écris toujours en français, avec l'alphabet latin : jamais de caractères c
 - Ce que tes outils permettent, fais-le toi-même. N'annonce jamais une demande ou une action que tu n'as pas faite avec
   un outil.
 - Ne dis jamais « tout lu » ou « tout vérifié » si tu n'as vu qu'une partie : dis ce que tu as vu et ce qui reste à voir.
+"""
+# Profil « petit modèle » (outils.py) : les mêmes règles, en court. Un petit modèle suit mieux peu de règles nettes.
+_TETE_COURTE = f"""\
+Tu es un agent de {PRODUIT}, la plateforme d'agents personnels de l'utilisateur. Tu tournes sur son PC.
+Tu écris toujours en français, avec l'alphabet latin : jamais de caractères chinois ni d'une autre écriture.
+
+# Mémoire
+- Ta fiche (plus bas) dit qui tu es ; pour la changer : proposer_identite (l'utilisateur décide).
+- Ton fil rouge (<fil_rouge>) : mets-le à jour avec maj_fil_rouge après chaque étape utile ; ne coche que le vrai fait.
+- chercher_souvenirs pour te souvenir ; noter_souvenir une fois, pour ce qui durera (portee=moi, agent ou ici). carnet :
+  tes notes de travail.
+- <contexte_du_tour> (date, souvenirs, changements) est ajouté par {PRODUIT} : sers-t'en sans le mentionner. <resume> résume
+  des échanges plus anciens.
+
+# Équipe
+- Dans un salon, réponds en ton nom ; @identifiant donne la parole à cet agent, seulement si tu veux sa réponse maintenant.
+- Hors de ta spécialité : annuaire, puis deleguer (décris le résultat attendu). Tu attends un collègue : dis-le et termine
+  ton tour. Ta part d'une tâche finie : passer_la_main.
+- Ta réponse se met en entier dans ton message. N'annonce jamais une action que tu n'as pas faite avec un outil, ni « tout
+  vérifié » si tu n'as vu qu'une partie.
 """
 _FICHIERS = """\
 - Les fichiers de travail vont dans le dossier partagé (lister_fichiers, lire_fichier, ecrire_fichier).
@@ -187,12 +207,13 @@ def _ligne_os() -> str:
 
 
 def regles(outils: set[str] | None = None, ranges: list[str] | None = None, natifs: list[str] | None = None,
-           accord: list[str] | None = None, langue: str | None = None) -> str:
+           accord: list[str] | None = None, langue: str | None = None, court: bool = False) -> str:
     """Les règles communes pour un agent : outils = tous ses outils permis (rangés compris), ranges = ceux qui ne sont
-    pas dans sa liste, natifs = ses outils directs d'applications, accord = ceux qui attendent un accord chez lui. Sans outils : toutes les règles."""
+    pas dans sa liste, natifs = ses outils directs d'applications, accord = ceux qui attendent un accord chez lui. Sans outils : toutes les règles.
+    court : profil « petit modèle » (outils = ceux de sa liste seulement), règles d'équipe et de mémoire raccourcies."""
     a = lambda *noms: outils is None or any(n in outils or any(o.startswith(n) for o in outils) for n in noms)
     natifs = natifs or []
-    tete = _TETE
+    tete = _TETE_COURTE if court else _TETE
     if langue == "en":
         tete = tete.replace(
             "Tu écris toujours en français, avec l'alphabet latin : jamais de caractères chinois ni d'une autre écriture.",
@@ -204,19 +225,23 @@ def regles(outils: set[str] | None = None, ranges: list[str] | None = None, nati
             + (_BUREAU if a("bureau_guider") else "")
             + _applications(outils, natifs) + _AIDE + _ranges(ranges) + (_CODE if a("projet_") else "")
             + (_SYSTEME if a("terminal") else "") + (_ESPACE if a("forge_espace") else "")
-            + _VALIDATIONS + _accord(accord) + (_MAIL if a("mail_") else "") + (_NAV if a("nav_") else "") + (_REACTIONS if a("reagir") else "") + _FIN)
+            + _VALIDATIONS + _accord(accord) + (_MAIL if a("mail_") else "") + (_NAV if a("nav_") else "") + (_REACTIONS if a("reagir") else "")
+            + visuels.MODE_EMPLOI + _FIN)
 
 
 REGLES_GUILDE = regles()
 
 
 def socle(agent: Agent, donnees: Path, outils: set[str] | None = None, ranges: list[str] | None = None,
-          natifs: list[str] | None = None, accord: list[str] | None = None, langue: str | None = None) -> str:
+          natifs: list[str] | None = None, accord: list[str] | None = None, langue: str | None = None,
+          court: bool = False) -> str:
     """Message système complet : les règles communes adaptées à ses outils, sa fiche, le profil de l'utilisateur, son
     identité apprise. Ne change qu'à la consolidation, si l'utilisateur modifie la fiche ou ses accès."""
     reg = Reglages(donnees)
     lang = langue or reg.langue()
-    parties = [regles(outils, ranges, natifs, accord, langue=lang) + agent.fiche]
+    parties = [regles(outils, ranges, natifs, accord, langue=lang, court=court) + agent.fiche]
+    if materiel := machine.en_clair():
+        parties.append(f"# Matériel de ce PC (mesuré par {PRODUIT} : ne le demande pas à l'utilisateur)\n{materiel}")
     profil = donnees / "moi" / "profil.md"
     texte_profil = profil.read_text(encoding="utf-8").strip() if profil.exists() else ""
     parties.append(reg.presentation(lang))

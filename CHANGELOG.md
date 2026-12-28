@@ -4,6 +4,75 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
+## [0.1.0-beta.5] — 28 décembre 2026
+
+### Ajouté
+- **Météo** : « Cherche la météo de demain à Amiens » répond avec de vraies prévisions (Open-Meteo), au lieu de sites qui refusent d'être lus. Seul le nom du lieu part.
+- **Une recherche demandée se fait tout de suite** : « cherche », « regarde sur Internet » ouvrent le web à l'agent pour cette conversation, sans autre question.
+- **Nouveautés** : une page dans Profil avec ce qui change et des astuces. Après une mise à jour, une carte invite à la lire, et une pastille reste jusque-là. Rien n'est demandé à Internet ([docs/NOUVEAUTES.md](docs/NOUVEAUTES.md)).
+- **Modèle de secours** : choisis qui répond si l'IA de ton PC tombe en panne. Rien ne part chez une IA en ligne sans ton accord ([docs/SOLIDITE.md](docs/SOLIDITE.md)).
+- **Rapport de panne** : de quoi te faire aider, à relire avant de le partager. Tes clés, ton nom et tes conversations n'y sont pas.
+- **Compétences écrites** : ajoute un fichier `SKILL.md` ou un lien GitHub, après relecture des passages à risque. Ses programmes ne sont jamais lancés.
+- **Mains libres** : une conversation à la voix qui continue toute seule. Tu parles, l'agent répond à voix haute, puis t'écoute à nouveau. Il se tait dès que tu reprends la parole.
+  - Le micro n'est ouvert que pendant le mode, et un panneau le montre sur toutes les pages. Il se ferme sur « au revoir », Échap, ou après deux minutes sans rien dire.
+  - Un bruit ou une toux ne coupe pas la réponse : elle reprend où elle en était.
+  - Le son reste sur ton PC et n'est pas enregistré. Une action sensible attend toujours ton bouton : dire « oui » ne suffit pas.
+- **Réponses visuelles** : un agent dessine un graphique, un schéma, une frise ou un quiz dans la conversation quand une image explique mieux. Demande « fais-moi un graphique » ou « interroge-moi sur… ».
+  - Le quiz se fait au clic, explique chaque réponse, garde ton score sur l'appareil et sait te refaire passer tes erreurs.
+  - Lisible sur téléphone et par les personnes daltoniennes, avec les chiffres en tableau sous chaque graphique. Rien n'est chargé d'Internet.
+  - Les titres et le code s'affichent aussi mis en forme.
+- **Montre-moi** (application de bureau) : Ctrl+Alt+M fige l'écran. Entoure une zone et pose ta question, ou demande un guide : Flamou entoure le prochain bouton, attend ton geste, puis regarde à nouveau. À activer dans Profil › Préférences.
+  - Dès « Demander », l'écran se libère. L'avatar réfléchit en bas à droite, répond dans une grande bulle, cherche sur Internet s'il le faut, et tu continues à discuter avec lui d'un clic. Tu choisis l'agent qui répond, et il traduit ou résume directement ce que tu as entouré.
+  - Il ne clique jamais à ta place, dit quand il ne trouve pas, et prévient avant une étape qui envoie, paie ou supprime.
+  - Un guide réussi s'enregistre et se refait : les boutons sont cherchés à nouveau à chaque fois.
+  - L'image de l'écran ne va qu'à un modèle de ce PC, reste en mémoire et s'oublie. Un modèle en ligne est refusé.
+- **Rappels** : dis « rappelle-moi à 15 h d'appeler le garage » à un agent, ou écris-le dans la page Rappels. Flamou répète toujours le jour et l'heure compris, et demande quand il y a deux sens possibles.
+  - Prévenu sur le PC et le téléphone, avec les boutons « Dans 10 min » et « Fait ». Rappel manqué parce que le PC était éteint ou en veille : annoncé une seule fois, au retour.
+  - Chaque jour, en semaine, chaque semaine, chaque mois ou chaque année.
+  - Un rappel peut confier un travail à un agent à l'heure dite. Ses actions sensibles attendent toujours ton accord. Un travail programmé pendant que l'agent lit un mail ou une page attend aussi ton accord.
+  - Un appareil protégé par empreinte ne montre jamais le texte dans la notification ; un réglage le cache partout.
+- **Les agents se voient travailler sur l'écran du PC** (application de bureau) : chacun arrive à pied en bas de l'écran, s'installe avec l'accessoire de l'outil dont il se sert, va jusqu'au bouton qu'il touche, envoie une feuille au collègue à qui il confie une tâche, puis repart. Six agents au plus à la fois, sans gêner la souris. Réglage dans Profil › Préférences : jamais, au travail (par défaut) ou toujours.
+- **Barre rapide** (application de bureau) : Ctrl+Alt+F, depuis n'importe quelle application, ouvre une petite barre pour écrire ou dicter une demande à l'agent de ton choix et lire sa réponse, tout au clavier. Active d'office et annoncée au premier lancement, elle se coupe dans Profil › Préférences ; la touche se change, et Flamou te dit si elle est déjà prise.
+
+### Corrigé
+- **Windows** : la barre rapide, « Montre-moi », les agents à l'écran et « Mains libres » y fonctionnent. Les rappels ont leurs boutons, et le « 1 » apparaît sur l'icône de la barre des tâches.
+- **Montre-moi, guide pas à pas** : il disait « je ne trouve pas la suite » alors qu'il avait trouvé le bouton, quand le modèle en donnait le centre au lieu du cadre.
+- **Présentation** : bulles des agents plus lisibles à l'écran, étape en cours dans la barre rapide, petits messages dans un coin au lieu de couvrir un titre ou un champ, panneau « Mains libres » sous la barre du haut, boutons plus grands sur téléphone.
+- **Modèle de secours** : la page Intelligence dit qu'il existe même quand aucun second modèle n'est encore installé.
+- Les étapes d'un agent au travail sont plus claires : ce qu'il fait maintenant ressort, les actions répétées sont regroupées. Elles disparaissent dès qu'il écrit sa réponse.
+- Les sites qu'un agent consulte s'affichent en liens, pendant sa recherche puis sous sa réponse.
+- Quand une réponse ou une tâche est finie, l'icône de Flamou affiche un « 1 » jusqu'à ce que tu la voies, et le son arrive à ce moment-là, même page réduite. Un établi de groupe compte pour un, quand tout le monde a fini.
+- Un agent n'est plus à l'écran du PC quand il ne travaille pas (sauf avec le réglage « Toujours »).
+- La flamme du Majordome bouge partout où elle apparaît, même au repos.
+- Les bulles des conversations ont quatre coins identiques.
+- Les agents connaissent le processeur, la mémoire et la carte graphique du PC : ils ne te les demandent plus.
+- Une routine n'envoie plus par erreur les notes internes d'un agent dont la conversation vient d'être résumée.
+- Un agent n'ouvre plus des dizaines de pages introuvables : il est prévenu après 5 de suite, puis arrêté après 3 de plus, et il répond avec ce qu'il a trouvé.
+- Un agent ne fait plus de son pendant qu'il cherche ou réfléchit : un seul, quand il a fini.
+- Une erreur s'explique en une phrase, avec quoi faire, un bouton « Réessayer » et une croix pour la fermer. Le détail technique est replié dessous.
+- La bulle d'un agent dont le travail a échoué ne reste plus affichée comme s'il travaillait.
+- Le bandeau « Contenu externe » est retiré : la carte d'une commande qui attend dit elle-même pourquoi.
+- Après une mise à jour, la page ouverte se recharge toute seule quand tu n'écris pas.
+- Ton message pouvait attendre jusqu'à dix minutes si le modèle lisait autre chose au même moment : cette lecture est maintenant coupée tout de suite.
+- Un site en panne ou au certificat invalide ne fait plus échouer toute la réponse d'un agent : il cherche ailleurs.
+- Un quiz où l'agent oublie de marquer une bonne réponse reçoit les réponses manquantes, même s'il est déjà écrit : chaque question est corrigée et comptée.
+- La lecture à voix haute par l'appareil suit la langue de Flamou, au lieu de toujours lire en français.
+- La page du campement ne défile plus dans le vide sur un grand écran.
+- Le mode Guide des agents montrait la mauvaise place dans les applications GTK 4 sous Wayland : il la cherche maintenant sur l'image de l'écran.
+- Le cadre du mode Guide était décalé de la hauteur de la barre du haut et de la largeur du dock.
+- La fenêtre transparente suit la langue choisie dans Flamou.
+- Un agent qui se met au travail ne prend plus le clavier à l'application où tu écris.
+- Le navigateur ne propose plus de traduire Flamou, qui a son propre réglage de langue.
+- Installé comme application sur un ordinateur, la barre de la fenêtre prend la couleur de la barre latérale.
+
+### Modifié
+- **Longues lectures sur le web** : à mi-chemin du plafond, les pages déjà lues dans le tour sont ramenées à leur titre, leur adresse et le passage qui a servi. L'agent peut toujours relire la page entière. La conversation reste plus courte, sans relire ce qui précède le tour.
+- **Lire une documentation** : « lis toute la doc de… » permet de lire jusqu'à 20 pages d'un même site dans le tour, au lieu de 10. Le budget de 25 pages par tour ne change pas.
+- **Profil petit modèle** : un réglage Auto, Oui ou Non dans Profil › Intelligence. Il donne des consignes plus courtes et les seuls outils du métier de chaque agent.
+- **Agents à l'écran** : ils se cachent quand Flamou est devant toi, et reviennent quand il est réduit ou derrière une autre fenêtre. Un clic sur l'un d'eux ramène à sa conversation.
+- **Sons** : ils se taisent quand Flamou est réduit ou derrière une autre fenêtre. Un rappel sonne quand même.
+- **Conversation** : l'agent qui réfléchit est plus grand, sans curseur qui clignote. En Autonome, l'avis « Contenu externe » ne s'affiche plus ; la carte d'une commande qui attend dit pourquoi.
+
 ## [0.1.0-beta.4] — 25 décembre 2026
 
 ### Modifié

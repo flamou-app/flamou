@@ -367,6 +367,12 @@ Section
   WriteRegDWORD HKCU "${CLE}" "EstimatedSize" ${TAILLE}
   WriteRegDWORD HKCU "${CLE}" "NoModify" 1
   WriteRegDWORD HKCU "${CLE}" "NoRepair" 1
+  ; Les notifications portent le nom de Flamou, et leurs boutons lui reviennent (guilde/notification_pc.py).
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\${PRODUIT}" "DisplayName" "${PRODUIT}"
+  WriteRegStr HKCU "Software\Classes\AppUserModelId\${PRODUIT}" "IconUri" "$INSTDIR\guilde\web\statique\icone-192.png"
+  WriteRegStr HKCU "Software\Classes\flamou" "" "URL:${PRODUIT}"
+  WriteRegStr HKCU "Software\Classes\flamou" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\flamou\shell\open\command" "" '"$INSTDIR\${PRODUIT}.exe" --notification "%1"'
   ${If} $Maj != ""
     Call OuvrirEtVerifier
   ${EndIf}
@@ -432,6 +438,8 @@ Section "Uninstall"
   Delete "$INSTDIR\${PRODUIT}.exe"
   Delete "$INSTDIR\desinstaller.exe"
   DeleteRegKey HKCU "${CLE}"
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${PRODUIT}"
+  DeleteRegKey HKCU "Software\Classes\flamou"
   SetOutPath "$TEMP"
   RMDir "$INSTDIR"                                 ; seulement s'il est vide
 SectionEnd

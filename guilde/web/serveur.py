@@ -20,7 +20,7 @@ import secrets
 import sys
 import threading
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import datetime, timedelta
 from dataclasses import asdict
 from pathlib import Path
@@ -33,14 +33,16 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from starlette.background import BackgroundTask
 
 from ..produit import CODE_SOURCE, PRODUIT
-from .. import actions, bac, dictee_direct, i18n, bibliotheque, bienvenue, capacites, etalonnage, galerie, liaisons, permissions, reglages_chat, sauvegarde
+from .. import actions, bac, competence_texte, dictee_direct, i18n, bibliotheque, bienvenue, capacites, etalonnage, galerie, liaisons, nouveautes, pannes, permissions, rapport, reglages_chat, sauvegarde, systeme, visuels
 from .. import routines as mod_routines
 from ..app import Guilde, se_presenter
 from ..equipe import STATUTS_OUVERTS
 from ..etat_ia import EtatIA
+from ..bureau import Bureau
 from ..fichiers import FUSEAU, maintenant
 from ..fiches import lire_fiche, rangement, ranger
 from ..ia import FOURNISSEURS, IA, ErreurIA
+from ..montre import Ecran, Montre, vision_locale
 from ..orchestrateur import Orchestrateur, arret_global, est_ordre_arret, regler_arret_global
 from ..telephone import RESEAUX_LOCAUX, RESEAUX_MODES, Telephone
 from ..telephone_appairage import (
@@ -54,11 +56,14 @@ from ..telephone_appairage import (
     verifier_telephone_http,
 )
 from ..validations import JAMAIS_TOUJOURS
-from . import applications, liaison, mises_a_jour
+from . import applications, liaison, mises_a_jour, pastille
+from .barre import brancher as brancher_barre
 from .acces import Acces, assurer_jeton_overlay, verifier_jeton_overlay
-from .connexions import brancher as brancher_connexions
+from .connexions import brancher as brancher_connexions, sur_ce_pc
+from .premier_plan import PremierPlan
+from .rappels import Annonceur, brancher as brancher_rappels
 from .cles import Cles
-from .ecran import FluxEcran
+from .ecran import FluxEcran, SourcePipeWire
 from .push import Push
 from .reseau import MODES as MODES_RESEAU, Reseau
 
@@ -69,7 +74,7 @@ VIDEOS_EN_LIGNE = {".mp4": "video/mp4", ".webm": "video/webm", ".ogv": "video/og
 PRESENCE = 120.0           # secondes : l'utilisateur est « devant » un appareil vu visible depuis moins longtemps
 FICHIERS_PUBLICS = {"index.html", "i18n.js", "app.js", "app.css", "manifest.webmanifest", "icone.svg",
                     "icone-32.png", "icone-192.png", "icone-512.png", "icone-pleine-192.png", "icone-pleine-512.png",
-                    "pastille-96.png", "symbole.svg", "flamou-avatar.svg", "avatars.js", "avatars3d.js", "campement.js", "pancarte.js", "decor.js", "forge.js", "bulle.js", "controle-pc.js", "overlay-pc.html", "overlay-pc.js", "etabli.js", "tente.js", "flamme.js", "sons.js", "sons/feu-camp.ogg", "sons/zip-tente.ogg", "sons/grillons.ogg", "sons/hibou.ogg", "sons/pas-herbe.ogg", "icones.js", "menu.js", "parcours.js", "maj.js", "capacites.js", "bibliotheque.js", "decider.js", "medias.js", "reglages-chat.js", "installations.js", "dictee.js", "dictee-worklet.js", "selecteur-modele.js"}
+                    "pastille-96.png", "symbole.svg", "flamou-avatar.svg", "avatars.js", "avatars3d.js", "campement.js", "pancarte.js", "decor.js", "forge.js", "bulle.js", "controle-pc.js", "presence-bureau.js", "presence-bureau.css", "overlay-pc.html", "overlay-pc.js", "barre.html", "barre.js", "barre.css", "barre-reglages.js", "nouveautes.js", "montre-bulle.js", "montre.html", "montre.js", "montre.css", "etabli.js", "tente.js", "flamme.js", "feu-vivant.js", "sons.js", "sons/feu-camp.ogg", "sons/zip-tente.ogg", "sons/grillons.ogg", "sons/hibou.ogg", "sons/pas-herbe.ogg", "icones.js", "menu.js", "parcours.js", "maj.js", "rappels.js", "solidite.js", "capacites.js", "bibliotheque.js", "decider.js", "medias.js", "reglages-chat.js", "installations.js", "dictee.js", "visuels.js", "etapes.js", "dictee-worklet.js", "mains-libres.js", "oreille.js", "selecteur-modele.js"}
 # blob: : images de l'écran en direct et audio de la voix, créés par la page à partir de réponses de Guilde.
 CSP = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
        "connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'")
@@ -112,7 +117,7 @@ def etats_agents(g: Guilde) -> dict[str, str]:
     return out
 
 
-def instantane(g: Guilde, orch: Orchestrateur | None, ia: EtatIA | None = None) -> dict:
+def instantane(g: Guilde, orch: Orchestrateur | None, ia: EtatIA | None = None, tout_juste=()) -> dict:
     mode = g.mode.etat() if g.mode else None
     actif = g.ia.actif(mode.get("fichier")) if g.ia and mode else None
     return {
@@ -120,6 +125,7 @@ def instantane(g: Guilde, orch: Orchestrateur | None, ia: EtatIA | None = None) 
         # Le modèle principal, lancé par un script de l'utilisateur, a deux modes (normal, grand contexte).
         "modes": bool(g.ia and g.ia.script_principal() and not g.ia.config().get("source") and (actif is None or actif["principal"])),
         "arret_global": arret_global(g.base),
+        "presence_bureau": g.reglages.presence_bureau(),      # quand les agents se montrent sur l'écran du PC
         "mode": mode,
         "agents": etats_agents(g),
         # Les conversations où un agent travaille en ce moment : au campement, la tente de leur projet est éclairée.
@@ -132,6 +138,7 @@ def instantane(g: Guilde, orch: Orchestrateur | None, ia: EtatIA | None = None) 
         "taches_maj": g.base.un("SELECT MAX(maj_le) AS m FROM taches")["m"],
         "souvenirs": g.souvenirs.actifs(),      # souvenirs actifs (non périmés), pour le feu du campement
         "non_lus": non_lus_total(g),
+        "finis": pastille.nombre(g.base, {*rangement(g.cfg.donnees)["muets"], *tout_juste}),      # le « 1 » sur l'icône
         # La session téléphone ouverte (bandeau Stop) ; la lire ferme aussi celle qui a expiré.
         "telephone": g.outils.telephone.session.public() if g.outils.telephone else None,
     }
@@ -155,6 +162,9 @@ def texte_de_carte(g: Guilde, r) -> str:
     return dit if dit != r["texte"] else ""
 
 
+VISIBLE = "json_extract(meta, '$.ferme') IS NULL"        # les erreurs fermées par l'utilisateur ne s'affichent plus
+
+
 def message_json(g: Guilde, r) -> dict:
     meta = json.loads(r["meta"] or "{}") if "meta" in r.keys() else {}
     pieces, dm = meta.get("pieces"), meta.get("dm")
@@ -162,6 +172,9 @@ def message_json(g: Guilde, r) -> dict:
     return {"id": r["id"], "fil": r["fil"], "auteur": r["auteur"], "nom": g.equipe.nom(r["auteur"]),
             "texte": r["texte"], "cree_le": r["cree_le"], **({"pieces": pieces} if pieces else {}),
             **({"affiche": affiche} if (affiche := texte_de_carte(g, r)) else {}),
+            **({"panne": i18n.traduire_champs(p, g.reglages.langue())} if (p := pannes.panne(r, meta)) else {}),
+            **({"fermable": True} if pannes.fermable(r, meta) else {}),
+            **({"sites": meta["sites"]} if meta.get("sites") else {}),
             **({"dm": dm} if dm else {}), **({"via": meta["via"]} if meta.get("via") else {}),
             **({"reactions": reactions} if reactions else {})}
 
@@ -182,7 +195,7 @@ def choisir_notification(fil_id: str, auteur: str, texte: str, presence: dict, a
     if auteur == "utilisateur":
         return None
     if auteur == "guilde":
-        if not (texte.startswith("ALERTE") or texte.startswith("Carte de validation") or texte.startswith("Message de ")):
+        if not (texte.startswith("ALERTE") or texte.startswith("Carte de validation") or texte.startswith("Message de ") or pastille.tache_finie(texte)):
             return None
     elif fil_id.split(":", 1)[0] not in ("prive", "salon"):
         return None                       # le travail entre agents ne dérange pas l'utilisateur
@@ -219,6 +232,11 @@ def _est_loopback(pair: str) -> bool:
         return False
 
 
+def _capturer_principal_windows() -> bytes:
+    from .. import bureau_windows
+    return bureau_windows.capturer(tous=False)
+
+
 def _capturer_jpeg_windows(largeur: int) -> bytes:
     from .. import bureau_windows
     return bureau_windows.capturer_jpeg(largeur)
@@ -235,6 +253,8 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
     if g.outils.bureau is not None:
         g.outils.bureau.sur_guide = bus.emettre
     presence: dict[int, dict] = {}
+    annonceur = Annonceur(g, bus, push, cles, acces, presence)
+    devant = PremierPlan(bus.emettre)
     etat_ia = EtatIA(g, orch)
     etapes: dict[str, dict] = {}       # dernier outil appelé par chaque agent (panneau « En ce moment »)
     arret = threading.Event()
@@ -245,6 +265,45 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         donnees=g.cfg.donnees,
         capturer_jpeg=_capturer_jpeg_windows if sys.platform == "win32" else None,
     )
+    # « Montre-moi » : la même source que l'écran en direct, à sa taille réelle et sans la souris.
+    source_montre = SourcePipeWire(g.cfg.donnees, curseur=False, largeur=None, fps=4, qualite=88) if flux_ecran.mode() == "pipewire" else None
+
+    def vision_permise() -> None:
+        if g.outils.bureau is None or g.outils.navigateur is None:
+            raise ValueError("le bureau du PC n'est pas disponible")
+        g.outils.navigateur._peut_voir("bureau_lire")
+        if not vision_locale(g.outils.navigateur):
+            raise ValueError("« Montre-moi » demande un modèle de vision installé sur ce PC : l'image de ton écran n'est jamais envoyée en ligne")
+
+    def agent_de_bulle(agent: str = "") -> str:
+        """L'agent choisi pour répondre dans la bulle ; le Majordome si aucun ne l'est."""
+        noms = list(g.equipe.agents())
+        if agent:
+            if agent not in noms:
+                raise KeyError("cet agent n'est plus là : choisis-en un autre")
+            return agent
+        return "majordome" if "majordome" in noms or not noms else noms[0]
+
+    def confier_a_l_agent(texte: str, externe: bool, agent: str) -> dict:
+        """« Montre-moi » passe la main : même conversation, mêmes validations. Un texte lu à l'écran est marqué externe."""
+        agent = agent_de_bulle(agent)
+        f = g.fils.obtenir(f"prive:{agent}")
+        jid = g.equipe.publier(f.id, "utilisateur", texte, meta={"externe": True} if externe else None)
+        g.base.marquer_lu("utilisateur", f.id, jid or 0)
+        return {"agent": agent, "fil": f.id, "id": jid or 0}
+
+    def agent_sur_ce_pc(agent: str) -> bool:
+        return g.claude is None or g.claude.modele(f"prive:{agent}") == "local"
+
+    def presenter_agent(agent: str) -> str:
+        c = g.equipe.carte(agent)
+        return f"Tu es {c['nom']}" + (f", {str(c['specialite'])[:160]}" if c["specialite"] else "") + ". "
+
+    montre = Montre(g.cfg.donnees, confier=confier_a_l_agent, agent_local=agent_sur_ce_pc, agent=agent_de_bulle, presenter=presenter_agent, decrire=lambda image, consigne, n: g.outils.navigateur.decrire(image, consigne, n),
+                    ecran=lambda: Ecran(g.outils.bureau, source_montre, suivi_direct=sys.platform == "win32", capturer=_capturer_principal_windows if sys.platform == "win32" else None), emettre=bus.emettre,
+                    permis=vision_permise, arret=lambda: arret_global(g.base), langue=g.reglages.langue, masquer=Bureau.masquer,
+                    traduire=lambda texte: i18n.depuis_source(texte, g.reglages.langue()))
+    g.outils.montre = montre
     appairage_tel = AppairageTelephone()
     preter_wifi = reseau.preter_wifi if reseau is not None else (lambda: None)
     dernier_diag_tel: dict[str, object] = {}
@@ -277,7 +336,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
             if r["texte"].startswith("Message de "):
                 corps = r["texte"].split(" :", 1)[0].removeprefix("Message de ") + " t'a écrit."
             else:
-                corps = "Une carte de validation t'attend." if r["texte"].startswith("Carte") else "Une tâche est bloquée."
+                corps = "Une carte de validation t'attend." if r["texte"].startswith("Carte") else "Une tâche est terminée." if pastille.tache_finie(r["texte"]) else "Une tâche est bloquée."
         else:
             corps = f"{g.equipe.nom(r['auteur'])} t'a écrit" + (f" dans {fil.nom}" if fil.type == "salon" else "") + "."
         threading.Thread(target=push.envoyer, args=(appareils, PRODUIT, i18n.depuis_source(corps, g.reglages.langue(), unites=False), f"/#/fil/{fil.id}"), daemon=True).start()
@@ -289,6 +348,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         precedent = None
         tic = 0
         cible_avant = g.base.lire_etat("bureau:cible", None)
+        fins, dock = pastille.Fins(g.base, bus.emettre), pastille.Dock(fenetre=lambda n: app.state.dire_a_la_barre(n))
         while not arret.wait(0.5):
             tic += 1
             if tic % 10 == 0:            # toutes les 5 secondes : Forge a-t-il réécrit son annonce ?
@@ -300,19 +360,25 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
                     bus.emettre({"type": "message", **message_json(g, r), "notif": notif})
                     if notif and notif["mode"] == "systeme":
                         envoyer_push(r, notif["appareils"])
+                    fins.noter(r, notif)
                 for s in g.base.tous("SELECT * FROM signaux WHERE id>? ORDER BY id", (dernier_signal,)):
                     dernier_signal = s["id"]
                     bus.emettre({"type": s["type"], **json.loads(s["donnees"])})
+                annonceur.passer()
+                devant.passer()
+                fins.passer()
                 cible = g.base.lire_etat("bureau:cible", None)
                 if cible and cible != cible_avant:      # un agent agit sur le bureau : pour le compagnon à l'écran
                     cible_avant = cible
                     bus.emettre({"type": "bureau_cible", **cible})
-                inst = instantane(g, orch, etat_ia)
+                inst = instantane(g, orch, etat_ia, fins.tout_juste())
                 if inst != precedent:
                     precedent = inst
                     bus.emettre({"type": "etat", **inst})
+                dock.montrer(inst["finis"])
             except Exception as e:  # noqa: BLE001 — la veille ne doit jamais s'arrêter
                 bus.emettre({"type": "erreur", "texte": str(e)})
+        dock.fermer()
 
     @asynccontextmanager
     async def cycle(app):
@@ -330,12 +396,16 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         yield
         arret.set()
         flux_ecran.arreter()
+        if source_montre is not None:
+            source_montre.terminer()
+        await asyncio.to_thread(montre.fermer)
         if orch is not None and diffuseur in orch.diffuseurs:
             orch.diffuseurs.remove(diffuseur)
 
     i18n.definir_langue_active(g.reglages.langue())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=cycle)
     app.state.bus = bus
+    app.state.notifications = annonceur.pc
 
     ROUTES_APPAIRAGE_TEL = {"/api/telephone/appairage/confirmer", "/api/telephone/apk"}
 
@@ -408,8 +478,9 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
                          "/api/telephone/stop", "/api/telephone/arreter"}
 
     def _est_overlay_local(request: Request) -> bool:
-        if request.method != "GET" or request.url.path not in ROUTES_OVERLAY:
-            return False
+        return request.method == "GET" and request.url.path in ROUTES_OVERLAY and _jeton_overlay_valable(request)
+
+    def _jeton_overlay_valable(request: Request) -> bool:
         pair = request.client.host if request.client else ""
         if not _est_loopback(pair):
             return False
@@ -439,7 +510,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
 
     def version_interface() -> str:
         """Change dès qu'un fichier de l'interface change : une page restée ouverte se recharge alors."""
-        return format(max(int((STATIQUE / n).stat().st_mtime) for n in ("index.html", "i18n.js", "app.js", "app.css", "avatars.js", "avatars3d.js", "campement.js", "pancarte.js", "decor.js", "forge.js", "bulle.js", "controle-pc.js", "overlay-pc.html", "overlay-pc.js", "etabli.js", "tente.js", "flamme.js", "sons.js", "sons/feu-camp.ogg", "sons/zip-tente.ogg", "sons/grillons.ogg", "sons/hibou.ogg", "sons/pas-herbe.ogg", "icones.js", "menu.js", "parcours.js", "maj.js", "capacites.js", "bibliotheque.js", "decider.js", "medias.js", "reglages-chat.js", "installations.js", "dictee.js", "dictee-worklet.js", "selecteur-modele.js")), "x")
+        return format(max(int((STATIQUE / n).stat().st_mtime) for n in ("index.html", "i18n.js", "app.js", "app.css", "avatars.js", "avatars3d.js", "campement.js", "pancarte.js", "decor.js", "forge.js", "bulle.js", "controle-pc.js", "presence-bureau.js", "presence-bureau.css", "overlay-pc.html", "overlay-pc.js", "barre.html", "barre.js", "barre.css", "barre-reglages.js", "nouveautes.js", "montre-bulle.js", "montre.html", "montre.js", "montre.css", "etabli.js", "tente.js", "flamme.js", "feu-vivant.js", "sons.js", "sons/feu-camp.ogg", "sons/zip-tente.ogg", "sons/grillons.ogg", "sons/hibou.ogg", "sons/pas-herbe.ogg", "icones.js", "menu.js", "parcours.js", "maj.js", "rappels.js", "solidite.js", "capacites.js", "bibliotheque.js", "decider.js", "medias.js", "reglages-chat.js", "installations.js", "dictee.js", "visuels.js", "etapes.js", "dictee-worklet.js", "mains-libres.js", "oreille.js", "selecteur-modele.js")), "x")
 
     def page(nom: str, **entetes) -> Response:
         if nom == "manifest.webmanifest":
@@ -511,6 +582,22 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         g.reglages.regler_langue(code)
         i18n.definir_langue_active(code)
         return {"ok": True, "langue": code}
+
+    @app.post("/api/presence-bureau")
+    def presence_bureau_regler(d: dict = Body(...), a=Depends(appareil)):
+        """Quand les agents se montrent sur l'écran du PC ; la fenêtre transparente l'apprend par l'événement « etat »."""
+        return {"presence_bureau": g.reglages.regler_presence_bureau(str(d.get("quand") or ""))}
+
+    @app.post("/api/bureau/ouvrir-conversation")
+    def ouvrir_conversation(request: Request, d: dict = Body(...)):
+        """Un clic sur un agent à l'écran : la page de Flamou va à sa conversation. Son jeton local suffit, et ne permet rien d'autre."""
+        if not _jeton_overlay_valable(request):
+            appareil(request)
+        agent = str(d.get("agent") or "")
+        if agent not in g.equipe.agents():
+            raise HTTPException(404, "agent inconnu")
+        devant.ouvrir(f"prive:{agent}")
+        return {"ok": True}
 
     # --- appairage et appareils ---------------------------------------------------
 
@@ -600,8 +687,12 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         return {"envoyes": n}
 
     @app.post("/api/presence")
-    def signaler_presence(d: dict = Body(...), a=Depends(appareil)):
-        presence[a["id"]] = {"visible": bool(d.get("visible")), "vu": time.time()}
+    def signaler_presence(request: Request, d: dict = Body(...), a=Depends(appareil)):
+        ici = sur_ce_pc(request)
+        annonceur.noter_presence(a["id"], d, ici)
+        if ici and d.get("page"):
+            agent = str(d.get("agent") or "")
+            devant.noter(str(d["page"]), bool(d.get("devant")), agent if agent in g.equipe.agents() else None)
         return {"ok": True}
 
     @app.get("/api/appareils")
@@ -971,7 +1062,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
     def fils(a=Depends(appareil)):
         out, espaces = [], g.outils.espaces.en_service() if g.outils.espaces else {}
         for f in g.fils.lister():
-            d = g.base.un("SELECT * FROM journal WHERE fil=? AND type='message' ORDER BY id DESC LIMIT 1", (f.id,))
+            d = g.base.un(f"SELECT * FROM journal WHERE fil=? AND type='message' AND {VISIBLE} ORDER BY id DESC LIMIT 1", (f.id,))
             t = g.equipe.tache(int(f.suffixe)) if f.type == "tache" else None
             out.append({"id": f.id, "type": f.type, "nom": f.nom, "membres": f.membres, "animateur": f.animateur,
                         "projet": f.projet, "dernier": message_json(g, d) if d else None, "non_lus": non_lus(g, f.id),
@@ -1011,7 +1102,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
     def messages(fil: str, avant: int = 0, n: int = 60, a=Depends(appareil)):
         f = g.fils.obtenir(fil)
         cond, params = ("AND id<?", (avant,)) if avant else ("", ())
-        lignes = g.base.tous(f"SELECT * FROM journal WHERE fil=? AND type='message' {cond} ORDER BY id DESC LIMIT ?",
+        lignes = g.base.tous(f"SELECT * FROM journal WHERE fil=? AND type='message' AND {VISIBLE} {cond} ORDER BY id DESC LIMIT ?",
                              (f.id, *params, min(n, 200)))
         msgs = [message_json(g, r) for r in reversed(lignes)]
         if msgs and not avant:
@@ -1034,6 +1125,44 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         reactions = g.equipe.reagir(f.id, message_id, "utilisateur", emoji=d.get("emoji"),
                                     retirer=bool(d.get("retirer", False)))
         return {"ok": True, "fil": f.id, "message": message_id, "reactions": reactions}
+
+    @app.post("/api/fils/{fil}/messages/{message_id}/fermer")
+    def fermer_message_api(fil: str, message_id: int, a=Depends(appareil)):
+        """La croix d'un message d'erreur."""
+        f = fil_connu(fil)
+        pannes.fermer(g.base, f.id, message_id)
+        bus.emettre({"type": "message_ferme", "fil": f.id, "message": message_id})
+        return {"ok": True}
+
+    @app.post("/api/fils/{fil}/messages/{message_id}/reessayer")
+    def reessayer_message_api(fil: str, message_id: int, a=Depends(appareil)):
+        """« Réessayer » sur une erreur : l'agent reprend, et l'erreur disparaît."""
+        f = fil_connu(fil)
+        r = g.base.un("SELECT auteur, texte, meta FROM journal WHERE id=? AND fil=? AND type='message'", (message_id, f.id))
+        p = pannes.panne(r, json.loads(r["meta"] or "{}")) if r else None
+        if p is None:
+            raise KeyError(f"erreur introuvable : {message_id}")
+        agent = p["agent"] or next((m for m in f.membres if f.type == "prive" or g.equipe.nom("agent:" + m) == p["qui"]), None)      # renommé depuis, peut-être
+        if agent is None:
+            raise ValueError("cet agent n'est plus dans l'équipe")
+        g.moteur.reprendre_echec(agent, f.id)
+        return fermer_message_api(f.id, message_id, a)
+
+    verrou_quiz = threading.Lock()
+
+    @app.post("/api/fils/{fil}/messages/{message_id}/quiz")
+    def completer_quiz_api(fil: str, message_id: int, a=Depends(appareil)):
+        """Un quiz déjà publié où l'agent a oublié des bonnes réponses : elles sont retrouvées une fois, puis gardées."""
+        f = fil_connu(fil)
+        with verrou_quiz:       # le PC et le téléphone peuvent le demander ensemble
+            r = g.base.un("SELECT texte, auteur FROM journal WHERE id=? AND fil=? AND type='message'", (message_id, f.id))
+            if r is None or not r["auteur"].startswith("agent:"):
+                raise KeyError(f"message introuvable : {message_id}")
+            with orch.passer_devant() if orch is not None else nullcontext():
+                texte = g.moteur.completer_quiz(r["texte"], r["auteur"][6:], f.id)
+            if texte != r["texte"]:
+                g.base.x("UPDATE journal SET texte=? WHERE id=?", (texte, message_id))      # seuls des « - » deviennent « + »
+        return {"texte": texte}
 
     def _interrompre_fil(fil_id: str) -> bool:
         if orch is not None:
@@ -1154,9 +1283,26 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         return {"locaux": dans_la_langue(ia().locaux(m.get("fichier"))), "bascule": m.get("bascule"), "dernier": m.get("dernier"),
                 "etat": etat_ia.lire(), "moteur": {"a_telecharger": ia().moteur.a_telecharger()},
                 "source": ia().config().get("source"), "defaut": ia().defaut(), "depenses": ia().depenses(),
+                "secours": g.claude.secours.etat() if g.claude and g.claude.secours else None,
                 "abonnement": g.claude.etat(attendre=False) if g.claude and g.claude.propose() else None,
                 "externes": [ia().etat_externe(f) for f in FOURNISSEURS],
-                "telechargements": dans_la_langue([{k: v for k, v in t.items() if k != "dossier"} for t in ia().telechargements.values()])}
+                "telechargements": dans_la_langue([{k: v for k, v in t.items() if k != "dossier"} for t in ia().telechargements.values()]),
+                "petit_modele": petit_modele()}
+
+    def petit_modele() -> dict:
+        """Le profil « petit modèle » : le choix (auto, oui, non) et s'il sert en ce moment."""
+        return {"choix": g.reglages.petit_modele(), "actif": g.outils.petit()}
+
+    @app.post("/api/ia/petit-modele")
+    def petit_modele_regler(d: dict = Body(...), a=Depends(appareil)):
+        """Consignes courtes et outils du métier pour un petit modèle (contexte.py, outils.py) : dès le prochain tour."""
+        g.reglages.regler_petit_modele(str(d.get("choix") or ""))
+        return petit_modele()
+
+    @app.get("/api/rapport")
+    def rapport_de_panne(a=Depends(appareil)):
+        """Écrit à la demande, montré à l'utilisateur, envoyé nulle part."""
+        return {"texte": rapport.Rapport(g, orch).texte()}
 
     @app.get("/api/ia/machine")
     def ia_machine(a=Depends(appareil)):
@@ -1205,7 +1351,10 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
     def bienvenue_repondre(etape: str, request: Request, d: dict = Body(default={}), a=Depends(appareil)):
         if etape == "mises_a_jour" and d.get("passer") is not True:
             maj.permis(request, a)
-        return dans_la_langue(bienvenue.repondre(g, etape, d, emettre=emettre_traduit))
+        r = dans_la_langue(bienvenue.repondre(g, etape, d, emettre=emettre_traduit))
+        if etape == "barre":
+            app.state.prevenir_barre()
+        return r
 
     @app.get("/api/bienvenue/resume")
     def bienvenue_resume(a=Depends(appareil)):
@@ -1273,6 +1422,23 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         ia().regler_defaut(str(d.get("choix") or ""))
         g.base.auditer("utilisateur", "", "ia_par_defaut", json.dumps({"choix": d.get("choix")}), "réglé", None)
         return {"defaut": ia().defaut()}
+
+    @app.post("/api/ia/secours")
+    def ia_secours(d: dict = Body(...), a=Depends(appareil)):
+        """Qui prend le relais quand l'IA de ce PC ne répond plus. sans_demander : l'utilisateur accepte d'avance."""
+        r = g.claude.secours.regler(str(d.get("choix") or ""), d.get("sans_demander") is True)
+        g.base.auditer("utilisateur", "", "ia_de_secours", json.dumps({k: r[k] for k in ("choix", "sans_demander")}), "réglé", None)
+        return r
+
+    @app.post("/api/fils/{fil}/secours")
+    def fil_secours(fil: str, a=Depends(appareil)):
+        """L'utilisateur accepte que cette conversation parte chez l'IA de secours, jusqu'au retour du modèle de ce PC."""
+        f = g.fils.obtenir(fil)
+        nom = g.claude.secours.accorder(f.id)
+        g.base.auditer("utilisateur", f.id, "ia_de_secours", json.dumps({"nom": nom}), "accordé", None)
+        if orch is not None:
+            orch.relance.set()               # la demande en attente repart tout de suite
+        return {"ok": True, "nom": nom}
 
     @app.post("/api/ia/local")
     def ia_local(d: dict = Body(...), a=Depends(appareil)):
@@ -2073,9 +2239,34 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         m = g.base.un("SELECT texte FROM journal WHERE id=?", (n,))
         if m is None:
             raise KeyError("message introuvable")
-        texte = re.sub(r"[*_`#>]|\[(.*?)\]\(.*?\)", lambda x: x.group(1) or "", m["texte"])
+        texte = re.sub(r"[*_`#>]|\[(.*?)\]\(.*?\)", lambda x: x.group(1) or "", visuels.en_mots(m["texte"], g.reglages.langue()))
         audio, mime = g.outils.annexes.synthese(texte)
         return Response(audio, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post("/api/voix/phrase")
+    def voix_phrase(d: dict = Body(...), a=Depends(appareil)):
+        """Une phrase dite tout de suite : le mode mains libres lit la réponse pendant qu'elle s'écrit, avant qu'elle soit un message."""
+        texte = str(d.get("texte") or "").strip()
+        if not texte or len(texte) > 600:
+            raise ValueError("une phrase de 600 signes au plus")
+        audio, mime = g.outils.annexes.synthese(texte)
+        return Response(audio, media_type=mime, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/voix/reveil")
+    def voix_reveil(a=Depends(appareil)):
+        """Le mode mains libres commence : la dictée et la voix se chargent maintenant, pas à la première phrase (jusqu'à 20 s à froid)."""
+        annexes, dispo = g.outils.annexes, g.outils.annexes.disponibles()
+        if not dispo["transcription"]:
+            raise ValueError("La dictée n'est pas installée ou pas activée.")
+        essais = [lambda: annexes.transcrire(dictee_direct.wav(b"\0" * 2 * dictee_direct.TAUX), "audio/wav")]
+        if dispo["synthese"]:
+            essais.append(lambda: annexes.synthese("Oui."))
+        for essai in essais:
+            def go(essai=essai):
+                with contextlib.suppress(ValueError, OSError, httpx.HTTPError):       # une vraie phrase dira l'erreur, s'il y en a une
+                    essai()
+            threading.Thread(target=go, daemon=True).start()
+        return {"ok": True}
 
     # --- import de mémoire (ChatGPT, Claude, texte) ---------------------------------------
 
@@ -2110,6 +2301,20 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
     def competences_liste(a=Depends(appareil)):
         return {"competences": g.equipe.competences.lister()}
 
+    @app.post("/api/competence-ecrite/relire")
+    def competence_relire(d: dict = Body(...), a=Depends(appareil)):
+        """Un SKILL.md collé, ou lu sur GitHub : montré en entier avec ses passages à risque. Rien n'est enregistré."""
+        lien = str(d.get("lien") or "").strip()
+        return competence_texte.relire(competence_texte.telecharger(lien) if lien else str(d.get("texte") or ""), lien)
+
+    @app.post("/api/competence-ecrite/ajouter")
+    def competence_ajouter(d: dict = Body(...), a=Depends(appareil)):
+        nom = competence_texte.ajouter(g.equipe.competences, d)
+        g.base.auditer("utilisateur", "", "competence_ajoutee", json.dumps({"nom": nom, "origine": str(d.get("origine") or "")[:300],
+                                                                            "malgre_tout": d.get("malgre_tout") is True}), "relue, ajoutée", None)
+        g.depot.enregistrer(f"utilisateur : compétence {nom} ajoutée")
+        return {"ok": True, "nom": nom}
+
     @app.get("/api/competences/{nom}")
     def competence_voir(nom: str, a=Depends(appareil)):
         c = g.equipe.competences
@@ -2129,6 +2334,28 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
         return {"ok": True}
 
     brancher_connexions(app, g, acces, appareil)
+    brancher_barre(app, g, acces, appareil, montre)
+
+    @app.get("/api/nouveautes")
+    def nouveautes_lire(a=Depends(appareil)):
+        return nouveautes.liste(g)
+
+    @app.post("/api/nouveautes/vues")
+    def nouveautes_vues(d: dict = Body(...), a=Depends(appareil)):
+        if d.get("quoi") not in ("lues", "annoncees"):
+            raise HTTPException(400, "lues ou annoncees")
+        nouveautes.marquer(g, d["quoi"])
+        return nouveautes.liste(g)
+
+    brancher_rappels(app, g, appareil)
+
+    def montrer_flamou() -> None:
+        fenetre = getattr(app.state, "fenetre", None)
+        if fenetre is not None:
+            fenetre.dire(montrer=True)
+        else:
+            systeme.ouvrir_page(f"http://127.0.0.1:{port_serveur}/#/rappels")
+    annonceur.ouvrir = montrer_flamou
 
     # --- permissions et trousseau (les valeurs des secrets ne sont jamais renvoyées) ------
 
@@ -2411,7 +2638,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
     # --- événements en direct -----------------------------------------------------------
 
     @app.get("/api/evenements")
-    async def evenements(request: Request, a=Depends(appareil)):
+    async def evenements(request: Request, page: str = "", a=Depends(appareil)):
         q: asyncio.Queue = asyncio.Queue()
         bus.abonnes.add(q)
 
@@ -2419,6 +2646,7 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
             try:
                 yield "retry: 3000\n\n"
                 yield f"data: {json.dumps({'type': 'etat', **instantane(g, orch, etat_ia)}, ensure_ascii=False)}\n\n"
+                yield f"data: {json.dumps(devant.etat())}\n\n"
                 while not await request.is_disconnected():
                     try:
                         evt = await asyncio.wait_for(q.get(), timeout=15)
@@ -2427,6 +2655,8 @@ def creer_app(g: Guilde, orch: Orchestrateur | None, hotes: set[str],
                         yield ": ping\n\n"
             finally:
                 bus.abonnes.discard(q)
+                if page and sur_ce_pc(request):
+                    devant.partir(page)
         return StreamingResponse(flux(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 

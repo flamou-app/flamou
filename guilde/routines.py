@@ -31,6 +31,7 @@ import yaml
 
 from .produit import PRODUIT
 from . import pages, systeme
+from .rappels import Rappels
 from .fichiers import FUSEAU, ecrire_atomique, maintenant
 
 EXEMPLE = """\
@@ -127,6 +128,7 @@ class Routines:
         self.base = base
         self.equipe = equipe
         self.fils = fils
+        self.rappels = Rappels(base, equipe, equipe.reglages)      # ponctuels ou répétés : guilde/rappels.py
         self.veilleurs: list = []    # autres vérifications périodiques (ex. expiration des comptes)
         self.lire_page = pages.lire
         self.en_fond = True          # les pages se lisent hors de la vigie (une lecture peut durer 20 s)
@@ -474,7 +476,7 @@ class Routines:
         res = moteur.tour(agent, fil.id, annulation=annulation)
         texte = res.texte.strip() if res else ""
         if not texte:
-            der = self.base.un("SELECT texte FROM journal WHERE fil=? AND auteur=? ORDER BY id DESC LIMIT 1",
+            der = self.base.un("SELECT texte FROM journal WHERE fil=? AND auteur=? AND type='message' ORDER BY id DESC LIMIT 1",
                                (fil.id, f"agent:{agent}"))
             texte = (der["texte"] if der else "").strip()
         if not texte or re.sub(r"[\s.*`]", "", texte).upper() == RIEN:
@@ -518,7 +520,7 @@ class Routines:
         res = moteur.tour(anim, salon.id, annulation=annulation)
         texte = res.texte.strip() if res else ""
         if not texte:
-            der = self.base.un("SELECT texte FROM journal WHERE fil=? AND auteur=? ORDER BY id DESC LIMIT 1",
+            der = self.base.un("SELECT texte FROM journal WHERE fil=? AND auteur=? AND type='message' ORDER BY id DESC LIMIT 1",
                                (salon.id, f"agent:{anim}"))
             texte = (der["texte"] if der else "").strip()
         if not texte or re.sub(r"[\s.*`]", "", texte).upper() == RIEN:

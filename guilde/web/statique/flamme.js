@@ -9,7 +9,7 @@ const IPS = 30, NS = "http://www.w3.org/2000/svg";
 const hasard = (a, b) => a + Math.random() * (b - a);
 const auSort = (l) => l[Math.floor(Math.random() * l.length)];
 const borne = (x, m) => Math.max(-m, Math.min(m, x));
-function bruit(x, graine) {   // bruit doux entre -1 et 1 (jamais périodique)
+export function bruit(x, graine) {   // bruit doux entre -1 et 1 (jamais périodique)
   const i = Math.floor(x), u = x - i, h = (n) => { const s = Math.sin(n * 127.1 + graine * 311.7) * 43758.5453; return s - Math.floor(s); };
   return (h(i) + (h(i + 1) - h(i)) * u * u * (3 - 2 * u)) * 2 - 1;
 }
@@ -39,12 +39,12 @@ export function animer(dessin, options) {
   if (!o.calme()) { if (!F.pret) dessiner(0); relancer(); }
 }
 
+export const tracer = (p) => ({ p, d: p.getAttribute("d").split(/(-?[\d.]+)/) });
 function preparer(s) {
-  const trace = (p) => ({ p, d: p.getAttribute("d").split(/(-?[\d.]+)/) });
   const [dehors, dedans] = s.querySelectorAll(".flamme path");
   const braises = document.createElementNS(NS, "g");
   s.append(braises);
-  return { dehors: trace(dehors), dedans: trace(dedans), braises, lueur: null,
+  return { dehors: tracer(dehors), dedans: tracer(dedans), braises, lueur: null,
     yeux: [...s.querySelectorAll(".oeil-feu")].map((g) => ({ blanc: g.querySelector("circle"), noir: g.querySelector("ellipse"), x: +g.dataset.x })) };
 }
 
@@ -318,8 +318,8 @@ function vivre() {
 // --- dessin ---------------------------------------------------------------------------------------------------
 
 // Déplace chaque point du tracé : rien au pied, de plus en plus vers la pointe ; chaque langue a son mouvement.
-function onduler({ p, d }, pied, hauteur, graine, vif, ampleur, etire, pousse, glisse = 0) {
-  const t = F.t;
+export function onduler({ p, d }, pied, hauteur, graine, vif, ampleur, etire, pousse, glisse = 0, vie = F) {
+  const t = vie.t;
   let x = 0;
   p.setAttribute("d", d.map((m, i) => {
     if (i % 2 === 0) return m;
@@ -328,11 +328,11 @@ function onduler({ p, d }, pied, hauteur, graine, vif, ampleur, etire, pousse, g
     const dx = k2 * ampleur * (bruit(t * vif - k * 1.1 + x * 0.012, graine) + 0.35 * bruit(t * vif * 2.7 - k * 2, graine + 1)) + pousse * k;
     const l = 1 + 0.03 * bruit(t * vif * 0.8 + y * 0.05, graine + 2) * k;
     const dy = (pied - y) * (etire - 1 + 0.07 * k2 * bruit(t * vif * 1.3 + x * 0.06, graine + 3));
-    return `${(50 + (x - 50) * l * F.large + dx + glisse).toFixed(2)} ${(y - dy).toFixed(2)}`;
+    return `${(50 + (x - 50) * l * vie.large + dx + glisse).toFixed(2)} ${(y - dy).toFixed(2)}`;
   }).join("").replace(/ {2,}/g, " "));
 }
 
-function poser(y, x, haut, ry) {
+export function poser(y, x, haut, ry) {
   y.noir.setAttribute("cx", x.toFixed(2)); y.noir.setAttribute("cy", haut.toFixed(2)); y.noir.setAttribute("ry", ry.toFixed(2));
   y.blanc.setAttribute("cx", (x + 1.08).toFixed(2)); y.blanc.setAttribute("cy", (haut - 2.5 * ry / 6.2).toFixed(2));
   y.blanc.setAttribute("r", ry < 2.4 ? 0 : 1.37);

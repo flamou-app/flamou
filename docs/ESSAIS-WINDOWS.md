@@ -67,6 +67,24 @@ Pas essayé : la Calculatrice et le Bloc-notes récents du Store (absents de LTS
 une application lancée en administrateur (Windows refuse alors la souris et le clavier venus d'un programme normal), la
 vision (bureau_voir) avec Qwen4, le Flamou installé par un installateur qui contient comtypes.
 
+## Les fonctions du bureau (27 décembre 2026)
+
+Windows 11 en machine virtuelle, installateur construit sous Linux, vraie IA jointe par le réseau de la machine. À l'écran :
+
+- **Barre rapide** : Ctrl+Alt+F l'ouvre devant, le clavier y arrive, la réponse s'affiche, Ctrl+O ouvre la conversation.
+- **Montre-moi** : zone, question, réponse dans la bulle, deuxième question. Guide : le bon bouton entouré à 100 % et à 125 %, et le clic
+  remarqué sans « C'est fait ».
+- **Rappels** : notification au nom de Flamou ; « Dans 10 min » reporte. Un bouton d'avant un redémarrage ouvre Flamou.
+- **Agents à l'écran** : ils travaillent par-dessus les fenêtres ; un clic ramène Flamou.
+- **« 1 »** sur l'icône de la barre des tâches, effacé à la lecture.
+- **Mains libres** : deux questions, la seconde posée pendant qu'il réfléchissait, sa réponse à voix haute, et « au revoir ». Une voix de synthèse
+  servait de micro ; le couper en pleine phrase n'a pas été essayé là.
+- **Météo, graphique, rapport de panne** : comme sous Linux.
+
+Le défaut trouvé : une fenêtre créée pendant que WebView2 attend la réponse d'une page les bloque toutes. D'où `plus_tard()` (bureau/src/barre.rs).
+
+Pas essayé : un vrai PC, un vrai micro, 150 % et plus, plusieurs écrans, une carte graphique et le moteur d'IA de Flamou sous Windows.
+
 ## Le bac à sable sous WSL 2
 
 Essayé le 14 décembre 2026 dans la même machine, après `wsl --install` (WSL 3.0.5, signé Microsoft) puis `wsl --install Ubuntu`
@@ -211,7 +229,9 @@ Windows + Maj + S) si quelque chose surprend.
 4. Profil › Connexions : ajoute une clé ou un compte si tu en as un, redémarre Flamou : il s'en souvient.
 5. Profil › Appareils : suis les étapes pour le téléphone, et écris depuis le téléphone. Note si Windows demande d'autoriser Flamou
    sur le réseau.
-6. Si ton écran est grand ou très net (textes agrandis à 150 % ou 200 %) : les textes sont-ils nets, rien ne dépasse ?
+6. Profil › Préférences › Barre rapide : active-la, ouvre un autre logiciel, appuie sur Ctrl+Alt+F. La barre s'ouvre-t-elle devant, prête à
+   écrire ? Envoie une demande, dicte avec Ctrl+D, ferme avec Échap : le clavier revient-il au logiciel ?
+7. Si ton écran est grand ou très net (textes agrandis à 150 % ou 200 %) : les textes sont-ils nets, rien ne dépasse ?
 
 ### 4. Mettre à jour et désinstaller
 

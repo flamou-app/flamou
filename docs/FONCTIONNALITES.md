@@ -33,7 +33,7 @@ Aucune connexion n'est ouverte par défaut. Tu actives uniquement ce dont chaque
 13. **Relecture** : revue structurée du travail d'un autre agent.
 14. **Aide** : demande d'outil contrôlée et documentation intégrée.
 
-**Voix locale** : dictée en direct via Whisper ([DICTEE-DIRECT.md](DICTEE-DIRECT.md)) et synthèse vocale ([VOIX.md](VOIX.md)).
+**Voix locale** : dictée en direct via Whisper ([DICTEE-DIRECT.md](DICTEE-DIRECT.md)), conversation mains libres ([MAINS-LIBRES.md](MAINS-LIBRES.md)) et synthèse vocale ([VOIX.md](VOIX.md)).
 
 ## Les modèles d'IA
 
@@ -53,6 +53,12 @@ Flamou inspecte automatiquement ton PC (RAM, CPU, GPU NVIDIA/AMD/Intel, VRAM lib
 
 - **Mémoire versionnée en git** : `identite`, `carnet`, `souvenirs` (jamais effacés, marqués périmés/remplacés), `lecons` (validées par toi) et `fil_rouge` (YAML jamais résumé), plus une consolidation « sommeil ». Chaque modification dans le dépôt interne des données est annulable ; `guilde.sqlite` sert d'index reconstructible hors git.
 - **Routines** : déclenchées sur horaire ou événement (`tache_terminee`, `tache_bloquee`, `fichier:<chemin>`, `webhook`, `page:<url>` surveillée). Réponse `RIEN` = silence total.
+- **Rappels** : créés en parlant à un agent (outil `rappel`) ou dans la page Rappels, avec l'heure comprise toujours répétée.
+  - Heures en français et en anglais (« demain matin », « lundi 9h30 », « dans 10 minutes ») ; une heure à deux sens est demandée, une heure passée refusée. L'heure de l'horloge est gardée au changement d'heure et en voyage.
+  - Notification du bureau, Web Push et carte dans l'interface, une fois par appareil, avec « Dans 10 min » et « Fait ». Sous Windows, les boutons viennent avec l'installateur.
+  - Manqué (plus de 5 minutes de retard) : annoncé au retour ; plusieurs manqués font une seule notification ; une série saute les fois passées.
+  - Confié à un agent, il devient une tâche ordinaire (validations et permissions habituelles). Au-delà d'une heure de retard, le travail attend que tu le lances.
+  - 300 rappels à venir au plus.
 - **Sécurité en profondeur** :
   - Bac à sable strict `bubblewrap` + filtre `seccomp` (bloque `VSOCK`, `io_uring`, architectures étrangères) + relais HTTP/HTTPS bloquant `localhost` et réseau local ; WSL 2 + `bubblewrap` sous Windows ; aucun repli silencieux.
   - Anti-injection `marques.py` (provenance `BRUT` / `DERIVE` propagée aux mails, pages et pièces jointes) qui désactive les règles « toujours autoriser » tant que le fil est marqué.

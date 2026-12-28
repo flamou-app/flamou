@@ -8,6 +8,7 @@ import { couper as couperSortie, quitter as sortirDeLaTente } from "/s/tente.js"
 import { entrer as entrerDansLaTente } from "/s/tente.js";
 import { parcours } from "/s/parcours.js";
 import { misesAJour } from "/s/maj.js";
+import { rappels } from "/s/rappels.js";
 import { bulleDialogue } from "/s/bulle.js";
 import { controlePC } from "/s/controle-pc.js";
 import { capacites } from "/s/capacites.js";
@@ -17,14 +18,21 @@ import { reglagesChat } from "/s/reglages-chat.js";
 import { decider } from "/s/decider.js";
 import { installations } from "/s/installations.js";
 import { dictee } from "/s/dictee.js";
+import { mainsLibres } from "/s/mains-libres.js";
+import { solidite } from "/s/solidite.js";
+import { visuels, morceaux } from "/s/visuels.js";
+import { htmlEtapes, htmlSites, noterEtape, noterTexte, poserEtapes } from "/s/etapes.js";
+import { annoncerBarre, barreReglages } from "/s/barre-reglages.js";
+import { nouveautes } from "/s/nouveautes.js";
 import { selecteurModele } from "/s/selecteur-modele.js";
 import { initI18n, chargerLangue, definirLangue, langueActuelle, langueLocale, onChangementLangue, t, trad, traduireDOM, unites, LANGUES_SUPPORTEES, NOMS_LANGUES } from "./i18n.js";
 // La 3D est un plus : chargée à part, son absence (serveur pas encore redémarré, fichier manquant) laisse les avatars en 2D.
 let M3D = null;
 const avec3D = import("/s/avatars3d.js").then((m) => (M3D = m)).catch(() => null);
+import("/s/feu-vivant.js").then((m) => m.animerFeux({ calme })).catch(() => null);      // l'avatar du Majordome vit ; sans lui, son image
 const avecFlamme = import("/s/flamme.js").catch(() => null);      // de même : sans lui, la flamme ondule seulement (app.css)
 // Les sons aussi (sons.js) : sans eux, l'application reste muette.
-const MUET = { coupe: () => true, volume: () => 0, couper() {}, validation() {}, message() {}, babiller() {}, tente() {}, couperTente() {}, sortirTente() {}, erreur() {}, envoi() {}, etats() {}, pas() {} };
+const MUET = { absent() {}, rappel() {}, coupe: () => true, volume: () => 0, couper() {}, validation() {}, message() {}, babiller() {}, tente() {}, couperTente() {}, sortirTente() {}, erreur() {}, envoi() {}, etats() {}, pas() {} };
 let SONS = MUET;
 import("/s/sons.js").then((m) => (SONS = m)).catch(() => null);
 
@@ -39,13 +47,13 @@ async function api(chemin, { methode = "GET", corps } = {}) {
   const entetes = methode === "GET" ? {} : { "X-Guilde": "1" };
   if (corps !== undefined) entetes["Content-Type"] = "application/json";
   const r = await fetch(chemin, { method: methode, headers: entetes, credentials: "same-origin",
-    body: corps !== undefined ? JSON.stringify(corps) : undefined });
+    body: corps !== undefined ? JSON.stringify(corps) : undefined }).catch(() => { throw new Error(t("app.err.injoignable", "{{PRODUIT}} ne répond pas. S'il redémarre, attends quelques secondes et réessaie.")); });
   const version = r.headers.get("X-Guilde-Version");
   if (version) { E.version ??= version; if (version !== E.version) E.perimee = true; }
   if (r.status === 401) { pageAppairage(); throw new Error(t("app.err.non_appaire", "Cet appareil n'est pas appairé.")); }
   if (r.status === 423) { pageVerrou(); throw new Error(t("app.err.verrouille", "{{PRODUIT}} est verrouillé.")); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.erreur || d.detail || t("app.err.http", "erreur {code}", { code: r.status }));
+  if (!r.ok) throw new Error(d.erreur || d.detail || t("app.err.http", "Ça n'a pas marché. Réessaie dans un instant (erreur {code}).", { code: r.status }));
   return d;
 }
 
@@ -54,7 +62,12 @@ const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // Mise en forme légère (gras, code, listes), toujours APRÈS échappement : aucun HTML d'un agent ne passe.
 const celluleMd = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
 const separateurMd = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l) && l.includes("-");
-function md(texte) {
+const VIS = visuels({ esc, ico, langue: () => langueActuelle() });
+// Les blocs entre ``` à part (graphique, schéma, frise, quiz, code : visuels.js), le reste en texte.
+// Un « : » ou un « ? » ne part jamais seul à la ligne : son espace devient insécable, sauf dans le code.
+const insecable = (x) => x.replace(/`[^`\n]*`| ([:;?!»])(?=\s|$)/gm, (tout, signe) => (signe ? "\u00a0" + signe : tout));
+const md = (texte) => morceaux(texte).map((m) => (m.texte === undefined ? VIS.bloc(m) : mdTexte(insecable(m.texte)))).join("");
+function mdTexte(texte) {
   const lignes = esc(texte).split("\n");
   let html = "", liste = false;
   for (let i = 0; i < lignes.length; i++) {
@@ -73,7 +86,8 @@ function md(texte) {
     if (lien) { if (liste) { html += "</ul>"; liste = false; } html += MED.carteLien(lien); continue; }
     if (puce) { if (!liste) { html += "<ul>"; liste = true; } html += `<li>${inline(puce[1])}</li>`; continue; }
     if (liste) { html += "</ul>"; liste = false; }
-    html += l.trim() ? `<p>${inline(l)}</p>` : "";
+    const titre = l.match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*$/);
+    html += titre ? `<p class="titre-md"><strong>${inline(titre[1].replace(/\*\*/g, ""))}</strong></p>` : l.trim() ? `<p>${inline(l)}</p>` : "";
   }
   return html + (liste ? "</ul>" : "");
 }
@@ -101,7 +115,10 @@ function heure(iso) {
 function toast(texte, lien, genre) {
   const t = document.createElement("div");
   t.className = "toast" + (genre ? " " + genre : ""); t.textContent = texte;
-  if (genre === "erreur") t.insertAdjacentHTML("afterbegin", ico("attention", 16));
+  if (genre === "erreur") {
+    t.innerHTML = `${ico("attention", 16)}<span class="grandit">${esc(texte)}</span><button type="button" class="evt-fermer" aria-label="${esc(trad("medias.fermer", "Fermer"))}">${ico("croix", 16)}</button>`;
+    t.querySelector("button").onclick = (e) => { e.stopPropagation(); t.remove(); };
+  }
   t.addEventListener("click", () => { if (lien) location.hash = lien; t.remove(); });
   $("#toasts").append(t);
   setTimeout(() => t.remove(), Math.min(6000, 2000 + texte.length * 25));       // le temps de le lire, pas plus
@@ -166,6 +183,7 @@ function montrerEtat(id) {
   });
 }
 
+
 function commenceAEcrire(id) {
   const avant = E.ecrit[id];
   E.ecrit[id] = Date.now();
@@ -220,9 +238,19 @@ const BIB = bibliotheque({ E, api, esc, ico, av, toast, erreur, titre, chargerAg
 const MED = medias({ ico });
 const SELECTEUR_MODELE = selecteurModele({ api, esc, ico, toast, iaLocale: () => iaLocale(), inst: () => E.inst, erreur });
 MED.brancher();
+VIS.brancher(document);
+// « Me les faire expliquer », à la fin d'un quiz : la demande arrive dans la saisie, à relire et envoyer.
+document.addEventListener("visuel-ecrire", (e) => {
+  const z = $("#texte"); if (!z) return;
+  z.value = (z.value.trim() ? z.value.trimEnd() + "\n" : "") + e.detail; z.dispatchEvent(new Event("input")); z.focus();
+});
 // Réglages de la conversation à droite du champ : autonomie, recherche en ligne, raisonnement (reglages-chat.js).
 const RC = reglagesChat({ E, api, esc, ico, av, toast, erreur });
 const DICT = dictee({ esc, toast });
+// Conversation à la voix qui continue toute seule (mains-libres.js) : son panneau reste visible sur toutes les pages.
+const ML = mainsLibres({ api, esc, av, toast, texteParle: (x) => texteParle(x), langue: () => langueActuelle(), etatVoix: () => etatVoix(), dictee: DICT });
+const BARRE = barreReglages({ esc, api, toast, interrupteur: (...a) => interrupteur(...a) });
+const MONTRE = barreReglages({ esc, api, toast, interrupteur: (...a) => interrupteur(...a), montre: true });
 // Page « À décider » (decider.js) : la page et ses sections ; le contenu des cartes est plus bas (htmlValidation, htmlPR…).
 const DEC = decider({ E, api, esc, ico, av, toast, erreur, titre, chargerAgents, agentDe, calme, $, router: () => router(), PR: () => PR,
   brancher: (racine, apres, options) => brancherValidations(racine, apres, options),
@@ -234,17 +262,18 @@ const VUES = {
   ...CHEMIN.VUES, fils: vueFils, projet: (a) => ATELIER.ouvrir(a), messages: vueMessages, fil: vueFil, agents: vueAgents, agent: vueAgent, memoire: vueMemoire, identite: vueIdentite, taches: vueTaches,
   tache: vueTache, cartes: vueCartes, plus: (a) => vueReglages(a), appareils: () => vueReglages("appareils"),
   regles: () => vueReglages("regles"), audit: () => vueReglages("audit"),
-  "nouveau-salon": vueNouveauSalon, "nouvelle-tache": vueNouvelleTache, routines: () => vueReglages("routines"), capacites: () => CAPS.vue(),
+  "nouveau-salon": vueNouveauSalon, "nouvelle-tache": vueNouvelleTache, routines: () => vueReglages("routines"), rappels: () => vueReglages("rappels"), capacites: () => CAPS.vue(),
   routine: (a) => vueReglages("routines", a, () => vueRoutine(a)),
   "nouvelle-routine": (a) => vueReglages("routines", a, () => vueRoutine("", a)),
   activite: () => vueReglages("activite"), permissions: () => vueReglages("permissions"), competences: () => vueReglages("competences"),
   competence: (a) => vueReglages("competences", a, () => vueCompetence(a)),
+  "ajouter-competence": () => vueReglages("competences", "ajout", () => SOL.vueAjout()), rapport: () => vueReglages("rapport"),
   direct: vueDirect, avatar: vueAvatar,
 };
 const RACINES = { capacites: "plus", fil: "messages", projet: "fils", agent: "fils", agents: "fils", memoire: "fils", identite: "fils", avatar: "fils", tache: "taches", "nouvelle-tache": "taches",
   "nouveau-salon": "fils", appareils: "plus", regles: "plus", audit: "plus",
   "creer-agent": "fils", connexions: "plus", connexion: "plus", connecter: "plus",
-  routine: "routines", "nouvelle-routine": "routines", activite: "plus", permissions: "plus", competences: "plus", competence: "plus", direct: "plus" };
+  routine: "routines", "nouvelle-routine": "routines", rappels: "plus", activite: "plus", permissions: "plus", competences: "plus", competence: "plus", "ajouter-competence": "plus", rapport: "plus", direct: "plus" };
 const grandEcran = () => matchMedia("(min-width: 800px)").matches;
 matchMedia("(min-width: 800px)").addEventListener("change", () => { if (grandEcran() && $("#veillee")) CAMP.allumer(); });
 
@@ -364,7 +393,8 @@ const CARTES_ATTENTE = { mail_envoyer: ["app.attente.mail", "Un mail à valider"
 async function cartesAttente() {
   const [{ validations }, { taches }, { routines }] = await Promise.all([api("/api/validations"), api("/api/taches"), api("/api/routines")]);
   const carte = (lien, titre, sous, presse) => `<a class="carte-attente${presse ? " presse" : ""}" href="${lien}"><b>${esc(titre)}</b><span>${esc(sous)}</span></a>`;
-  const nomA = (id) => E.agents[id]?.nom || id, cartes = [];
+  const nomA = (id) => E.agents[id]?.nom || id, cartes = [], { sonnes, prevus } = RAP.donnees();
+  if (sonnes.length) cartes.push(carte("#/rappels", sonnes.length > 1 ? t("rappels.ui.plusieurs", "{n} rappels t'attendent", { n: sonnes.length }) : sonnes[0].texte, sonnes[0].quand, true));
   if (validations.length) {
     const noms = [...new Set(validations.map((v) => v.nom))], v = validations[0];
     const ca = CARTES_ATTENTE[v.details?.genre || v.outil];
@@ -377,6 +407,7 @@ async function cartesAttente() {
   else if (autres) cartes.push(carte("#/cartes", autres > 1 ? t("app.attente.prop_plus", "{n} propositions à relire", { n: autres }) : t("app.attente.prop_un", "{n} proposition à relire", { n: autres }), t("app.attente.de_tes_agents", "De la part de tes agents"), true));
   if (cours.length) cartes.push(carte(cours.length > 1 ? "#/taches" : `#/tache/${cours[0].id}`, cours.length > 1 ? t("app.attente.cours_plus", "{n} tâches en cours", { n: cours.length }) : cours[0].titre,
     cours.length > 1 ? [...new Set(cours.map((x) => nomA(x.responsable)))].join(", ") : t("app.attente.y_travaille", "{nom} y travaille", { nom: nomA(cours[0].responsable) })));
+  if (prevus[0] && prevus[0].instant * 1000 - Date.now() < 864e5) cartes.push(carte("#/rappels", prevus[0].texte, prevus[0].quand));
   const suivante = routines.filter((r) => r.actif && r.prochaine).sort((a, b) => new Date(a.prochaine) - new Date(b.prochaine))[0];
   if (suivante) cartes.push(carte(`#/routine/${encodeURIComponent(suivante.nom)}`, GENRES[suivante.genre] && suivante.genre !== "routine" ? libelleGenreRoutine(suivante.genre) : nomRoutineAffiche(suivante), prochainement(suivante.prochaine)));
   return cartes.slice(0, 3).join("");
@@ -483,7 +514,7 @@ function apercuAgentHub(a, f) {
   const etat = etatDe(a.id);
   if (etat !== "repos" && ACTIVITES[etat]) { const lbl = libelleActivite(etat); return { html: `<span class="hub-etat-vif">${esc(lbl)}</span>`, brut: lbl }; }
   if (f?.dernier) {
-    const brut = (f.dernier.auteur === "guilde" ? traduireMessageGuilde((f.dernier.affiche || f.dernier.texte).replace(/^Message de .+? :\n+/, "")) : f.dernier.texte).replace(/\*\*/g, "");
+    const brut = (f.dernier.auteur === "guilde" ? traduireMessageGuilde((f.dernier.affiche || f.dernier.texte).replace(/^Message de .+? :\n+/, "")) : VIS.enMots(f.dernier.texte)).replace(/\*\*/g, "");
     return { html: apercuFil(f), brut };
   }
   const role = (a.role && t("app.role." + a.role, a.role)) || t("app.x.disponible", "Disponible");
@@ -696,7 +727,7 @@ function apercuFil(f) {
   const d = f.dernier;
   // « 📎 nom » (pièce jointe, écrit par le serveur) s'affiche avec l'icône du trombone, comme le reste de l'interface.
   // Un message de Guilde « Message de X (routine…) : … » : l'aperçu montre directement ce qu'il dit.
-  const brut0 = d ? (d.auteur === "guilde" ? (d.affiche || d.texte).replace(/^Message de .+? :\n+/, "") : d.texte).replace(/\*\*/g, "") : "";
+  const brut0 = d ? (d.auteur === "guilde" ? (d.affiche || d.texte).replace(/^Message de .+? :\n+/, "") : VIS.enMots(d.texte)).replace(/\*\*/g, "") : "";
   const brut = d && d.auteur === "guilde" ? traduireMessageGuilde(brut0) : brut0;
   const texte = d ? esc(brut.slice(0, 120)).replace(/^📎 /, ico("trombone", 13) + " ") : "";
   const nomD = d ? nomAgentAffiche(d.auteur === "agent:forgeron" ? "forgeron" : "", d.nom) : "";
@@ -870,20 +901,20 @@ function synchroniserSaisieDL(externe) {
 }
 
 // Ce qui empêche l'IA de répondre, avec de quoi le régler : sur l'accueil et dans les conversations.
-function avisIA() {
+function avisIA(dansConversation = false) {
   const e = iaLocale();
   if (E.inst.arret_global || !["aucune", "telechargement", "demarrage", "changement", "arrete", "panne"].includes(e.code)) return "";
   if (e.code === "telechargement") return carteTelechargementAppHtml(e);
   return `<div class="avis-ia ${e.code === "panne" ? "rouge" : ""}" role="status"><span class="ci-ico">${ico(e.code === "panne" ? "attention" : "puce", 18)}</span>
-    <div class="grandit"><b>${esc(e.texte)}</b><small>${esc(e.aide)}</small>
-      ${e.avance !== null && e.avance !== undefined ? `<div class="jauge"><b style="width:${e.avance}%"></b></div>` : ""}</div>${boutonsIA(e)}</div>`;
+    <div class="grandit"><b>${esc(e.texte)}</b><small>${esc(SOL.phraseAvis(e, dansConversation) || e.aide)}</small>
+      ${e.avance !== null && e.avance !== undefined ? `<div class="jauge"><b style="width:${e.avance}%"></b></div>` : ""}</div>${boutonsIA({ boutons: SOL.boutonsAvis(e, dansConversation) })}</div>`;
 }
 const boutonsIA = (e) => e.boutons?.length ? `<div class="avis-boutons">${e.boutons.map((b, i) => `<button type="button" class="bouton petit${i ? "" : " principal"}" data-action="${esc(b.action)}"
   ${b.id ? `data-id="${esc(b.id)}"` : ""} ${b.nom ? `data-nom="${esc(b.nom)}"` : ""}>${esc(b.texte)}</button>`).join("")}</div>` : "";
 function montrerAvisIA() {
-  const m = E.filInfo?.modele, h = avisIA(), externe = E.fil && m && !["local", "auto"].includes(m) && iaLocale().nom !== NOMS_IA[m.replace("api:", "")];
+  const m = E.filInfo?.modele, externe = E.fil && m && !["local", "auto"].includes(m) && iaLocale().nom !== NOMS_IA[m.replace("api:", "")];
   document.querySelectorAll(".place-avis-ia").forEach((x) => {
-    const voulu = externe && x.closest(".bas-conv") ? "" : h;          // une IA externe répond ici : celle du PC n'y change rien
+    const ici = Boolean(x.closest(".bas-conv")), voulu = externe && ici ? "" : avisIA(ici);          // une IA externe répond ici : celle du PC n'y change rien
     if (x.dataset.vu !== voulu) { x.dataset.vu = voulu; x.innerHTML = voulu; }
   });
   synchroniserSaisieDL(externe);
@@ -1313,7 +1344,7 @@ async function vueFil(id) {
   $("#vue").innerHTML = `<div class="conversation">
       <div class="messages" id="messages">${d.messages.length >= 60 ? `<button class="bouton petit plus-anciens" data-action="anciens">${esc(t("app.fil.plus_anciens", "Messages plus anciens"))}</button>` : ""}
         ${rendreMessages(d.messages) || `<p class="vide">${esc(t("app.fil.premier_message", "Écris le premier message."))}</p>`}</div>
-      <div class="bas-conv"><div class="place-avis-ia"></div><div id="avis-externe" hidden></div>${lecture ? `<p class="lecture-seule verre">${esc(t("app.fil.lecture_seule", "Échange privé entre agents : lecture seule."))}</p>` : `
+      <div class="bas-conv"><div class="place-avis-ia"></div>${lecture ? `<p class="lecture-seule verre">${esc(t("app.fil.lecture_seule", "Échange privé entre agents : lecture seule."))}</p>` : `
         <form class="saisie avec-reglages" id="saisie">
           <div class="dict-info" id="dict-info" aria-live="polite" hidden></div>
           <div class="pieces-attente" id="pieces-attente" hidden></div>
@@ -1322,6 +1353,7 @@ async function vueFil(id) {
           <div class="champ-texte"><textarea id="texte" rows="1" placeholder="${esc(f.type === "salon" ? t("app.fil.placeholder_salon", "Message au salon (@agent pour interpeller, @tous)") : t("app.camp.ecris_a", "Écris à {nom}…", { nom: nomFil(f) }))}"></textarea><div class="dict-fantome" id="dict-fantome" aria-hidden="true" hidden></div></div>
           <div class="rc-barre" id="rc-barre" role="group" aria-label="${esc(t("app.fil.reglages_conv", "Réglages de la conversation"))}" aria-busy="true"></div>
           ${transcription ? `<button type="button" class="rond dict-annuler" data-action="dicter-annuler" aria-label="${t("app.fil.annuler_dictee", "Annuler la dictée")}" data-tip="${t("inst.annuler", "Annuler")}" data-tip-sous="${t("app.x.remet_ton_texte_comme_avant", "Remet ton texte comme avant (Échap)")}"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><button type="button" class="rond micro" data-action="dicter" aria-label="${t("app.fil.dicter", "Dicter")}" data-tip="${t("app.fil.dicter", "Dicter")}" data-tip-sous="${t("app.x.parle_sans_ecrire", "Parle, sans écrire")}" data-tip-actif="${t("dictee.arreter", "Arrêter la dictée")}"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>` : ""}
+          ${transcription && f.type === "prive" && window.isSecureContext && ML.supporte() ? `<button type="button" class="rond mains-libres" data-action="mains-libres" aria-label="${esc(t("ml.titre", "Mains libres"))}" data-tip="${esc(t("ml.titre", "Mains libres"))}" data-tip-sous="${esc(t("ml.bouton_sous", "Une conversation à la voix, sans cliquer"))}"><svg class="ic" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>` : ""}
           <button type="submit" class="rond envoyer" aria-label="${t("app.dec.envoyer", "Envoyer")}" data-tip="${esc(t("app.dec.envoyer", "Envoyer"))}" data-tip-sous="${esc(t("app.fil.envoyer_aide", "Ou Entrée au clavier"))}" data-tip-fin="1"><svg class="ic" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
           <div class="rc-auto" id="rc-auto"></div></form>`}</div>
     </div>`;
@@ -1338,13 +1370,13 @@ async function vueFil(id) {
       mic.classList.add("sans-https");
     }
   }
-  montrerExterne(f.externe);
   for (const [fil, x] of Object.entries(E.direct)) if (fil === f.id) afficherDirect(x);
   remplirCartes();
   ouvrirPanneau(f.id, false);
   // Les photos arrivent après le texte : une fois chargées, on redescend jusqu'au dernier message.
   $("#messages").querySelectorAll("img").forEach((i) => i.addEventListener("load", () => defiler(true), { once: true }));
   defiler(true);
+  resterEnBas($("#messages"));
   const zone = $("#texte");
   if (zone) {
     zoneQuiGrandit(zone, $("#saisie"));
@@ -1394,16 +1426,6 @@ async function vueFil(id) {
   }
 }
 
-
-// Du contenu venu de l'extérieur (mail, page, pièce jointe) est dans la conversation : les commandes attendent ton accord.
-function montrerExterne(oui) {
-  const z = $("#avis-externe");
-  if (!z) return;
-  z.hidden = !oui;
-  z.innerHTML = oui ? `<div class="avis-externe verre" role="status">${ico("bouclier", 15)}
-      <span class="grandit">${t("app.x.contenu_externe_dans_cette_conversation", "Contenu externe dans cette conversation : les commandes attendent ton accord.")}</span>
-      <button type="button" class="bouton petit" data-action="retirer-externe" title="${t("app.x.retirer_ce_contenu_de_la", "Retirer ce contenu de la conversation")}">${t("app.appareils.retirer", "Retirer")}</button></div>` : "";
-}
 
 // --- messages dans une conversation ------------------------------------------------------------
 // Les messages de Guilde ne sont pas des lignes de journal : chacun devient une carte faite pour lui (tâche, routine,
@@ -1484,12 +1506,30 @@ function rendreMessages(msgs) {
 
 // Une petite pastille (information discrète) ou une carte (quelque chose à lire).
 const pastille = (m, icone, html, corps) => `<div class="evt" data-id="${m.id}"><div class="evt-pastille">${ico(icone, 14)}<span>${html}</span>
-  ${corps ? `<details><summary>${t("app.x.details", "détails")}</summary><div class="corps">${corps}</div></details>` : ""}<time>${heure(m.cree_le)}</time></div></div>`;
+  ${corps ? `<details><summary>${t("app.x.details", "détails")}</summary><div class="corps">${corps}</div></details>` : ""}<time>${heure(m.cree_le)}</time>${croixFermer(m)}</div></div>`;
+
+// La croix des erreurs et des avertissements : le message quitte la conversation, sur tous les appareils.
+const croixFermer = (m) => m.fermable ? `<button type="button" class="evt-fermer" data-action="fermer-message" data-id="${m.id}" aria-label="${esc(trad("app.x.fermer_message", "Fermer ce message"))}" title="${esc(trad("medias.fermer", "Fermer"))}">${ico("croix", 16)}</button>` : "";
+
+// « Majordome n'a pas pu répondre » : la cause en clair, quoi faire, et le détail technique replié (pannes.py).
+function cartePanne(m) {
+  const p = m.panne;
+  return `<div class="evt" data-id="${m.id}"><div class="evt-carte panne" role="status">
+    <div class="evt-tete"><span class="ico-section">${ico("attention", 16)}</span><div class="grandit"><b>${esc(trad("app.panne.titre", "{qui} n'a pas pu répondre", { qui: p.qui }))}</b></div><time>${heure(m.cree_le)}</time>${croixFermer(m)}</div>
+    <div class="corps"><p>${esc(p.erreur)}</p><p class="doux">${esc(p.note)}</p>
+      <details><summary>${trad("app.panne.technique", "Détail technique")}</summary><pre class="corps">${esc(p.technique)}</pre></details></div>
+    <div class="evt-actions"><button type="button" class="bouton petit principal" data-action="reessayer-message" data-id="${m.id}">${trad("visuel.quiz_reessayer", "Réessayer")}</button></div></div></div>`;
+}
+
+function retirerMessage(id) {
+  E.messages = E.messages.filter((x) => String(x.id) !== String(id));
+  document.querySelector(`#messages > .evt[data-id="${CSS.escape(String(id))}"]`)?.remove();
+}
 
 function carteInfo(m, { visage, icone, titre, sous, corps, lien, alerte }) {
   return `<div class="evt" data-id="${m.id}"><div class="evt-carte${alerte ? " alerte" : ""}">
     <div class="evt-tete">${visage ? av("agent:" + visage, 30) : `<span class="ico-section">${ico(icone, 15)}</span>`}
-      <div class="grandit"><b>${titre}</b>${sous ? `<small>${sous}</small>` : ""}</div><time>${heure(m.cree_le)}</time></div>
+      <div class="grandit"><b>${titre}</b>${sous ? `<small>${sous}</small>` : ""}</div><time>${heure(m.cree_le)}</time>${croixFermer(m)}</div>
     ${corps ? `<div class="corps">${corps}</div>` : ""}
     ${lien ? `<div class="evt-actions"><a class="bouton petit" href="${lien[0]}">${ico(lien[2] || "bulle", 14)} ${lien[1]}</a></div>` : ""}</div></div>`;
 }
@@ -1503,6 +1543,7 @@ const lienAlerte = (t) => (LIENS_ALERTE.find(([motif]) => motif.test(t)) || [])[
 function bulleGuilde(m) {
   const t = sansCommande(m.texte), l = premiereLigne(t), suite = reste(t);
   const v = t.match(/^Carte de validation V-(\d+)/);
+  if (m.panne) return cartePanne(m);
   if (v) return `<div class="carte-v" data-v="${v[1]}" data-id="${m.id}">${pastille(m, "main", m.affiche ? esc(m.affiche) : `${trad("app.x.carte", "Carte V-{a} : {b}", { a: v[1], b: esc(l.split(". En attente")[0].replace(/^Carte de validation V-\d+ : /, "")) })}`)}</div>`;
   if (m.affiche) return pastille(m, / refusée par /.test(l) ? "croix" : "bouclier", esc(premiereLigne(m.affiche)), reste(m.affiche) ? `<pre>${esc(reste(m.affiche))}</pre>` : "");
   let r;
@@ -1711,15 +1752,37 @@ function bulle(m) {
   return `<div class="msg ${deMoi ? "de-moi" : ""}${seul ? " seul" : ""}" data-id="${m.id}" data-msg-id="${m.id}">${deMoi || seul ? "" : av(m.auteur, 34)}
     <div><div class="bulle-texte${MED.seulementDesMedias(m.pieces) && texte.startsWith("📎 ") ? " medias-seuls" : ""}">${deMoi ? "" : `<div class="qui">${esc(m.nom)}</div>`}${MED.piecesHtml(m.pieces)}${
       m.pieces && texte.startsWith("📎 ") ? "" : md(texte)}${competence ? `<span class="chip-competence">${t("app.x.competence", "{a} compétence", { a: ico("diplome", 12) })}</span>` : ""}${
-      m.via ? `<span class="chip-competence">${ico("ordinateur", 12)} depuis ${esc(m.via[0].toUpperCase() + m.via.slice(1))}</span>` : ""}</div>
+      m.via ? `<span class="chip-competence">${ico("ordinateur", 12)} depuis ${esc(m.via[0].toUpperCase() + m.via.slice(1))}</span>` : ""}${
+      m.sites?.length ? `<div class="sites sources" aria-label="${esc(t("etapes.sites", "Sites consultés"))}"><span class="titre">${esc(t("etapes.sites", "Sites consultés"))}</span>${htmlSites(m.sites, { esc, ico })}</div>` : ""}</div>
     <div class="msg-reactions" aria-label="${t("app.x.reactions", "Réactions")}">${rendrePastillesReactions(m.id, m.reactions)}</div>
     <div class="heure-msg" style="text-align:${deMoi ? "right" : "left"}">${deMoi ? reagir + copier + heure(m.cree_le) : heure(m.cree_le)
       + ` <button class="lire-voix" data-action="lire" data-id="${m.id}" aria-label="${t("app.x.lire_voix_haute", "Lire à voix haute")}">${ico("hautparleur", 14)}</button>` + copier + reagir}</div></div></div>`;
 }
 
+// Un quiz où l'agent a oublié des bonnes réponses : le serveur les retrouve, puis le quiz s'affiche.
+const quizDemandes = new Set();
+async function completerQuiz() {
+  for (const z of document.querySelectorAll("#messages .msg[data-msg-id] [data-quiz-incomplet]")) {
+    const id = z.closest(".msg").dataset.msgId, m = E.messages.find((x) => String(x.id) === id), fil = E.fil;
+    if (!m || quizDemandes.has(id)) continue;
+    quizDemandes.add(id);
+    const d = await api(`/api/fils/${encodeURIComponent(fil)}/messages/${id}/quiz`, { methode: "POST" }).catch(() => null);
+    quizDemandes.delete(id);
+    const change = d && d.texte !== m.texte, el = document.querySelector(`#messages .msg[data-msg-id="${CSS.escape(id)}"]`);
+    if (change) m.texte = d.texte;
+    if (!el || E.fil !== fil) continue;
+    if (change) { el.outerHTML = bulle(m); continue; }
+    for (const y of el.querySelectorAll("[data-quiz-incomplet]")) {
+      y.innerHTML = `<span>${esc(t("visuel.quiz_echec", "Les bonnes réponses de ce quiz n'ont pas pu être retrouvées."))}</span><button type="button" class="bouton petit">${esc(t("visuel.quiz_reessayer", "Réessayer"))}</button>`;
+      y.querySelector("button").onclick = () => { el.outerHTML = bulle(m); completerQuiz(); };
+    }
+  }
+}
+
 // Les cartes en attente remplacent leur annonce dans le fil, avec leurs boutons ; une carte déjà décidée
 // reste une ligne discrète.
 async function remplirCartes() {
+  completerQuiz();
   const places = [...document.querySelectorAll(".carte-v:not(.remplie)")];
   if (!places.length) return;
   const { validations } = await api("/api/validations").catch(() => ({ validations: [] }));
@@ -1889,7 +1952,7 @@ async function etatVoix() {
 }
 
 function texteParle(t) {
-  return t.replace(/```[\s\S]*?```/g, " (code) ").replace(/[*_`#>]/g, "").replace(/\[(.*?)\]\(.*?\)/g, "$1").slice(0, 3000);
+  return VIS.enMots(t, " (code) ").replace(/[*_`#>]/g, "").replace(/\[(.*?)\]\(.*?\)/g, "$1").slice(0, 3000);
 }
 
 async function lireAVoixHaute(id) {
@@ -1904,8 +1967,8 @@ async function lireAVoixHaute(id) {
   const m = (E.messages || []).find((x) => String(x.id) === String(id));
   if (!m || !("speechSynthesis" in window)) { toast(t("app.x.lecture_voix_haute_indisponible_sur", "Lecture à voix haute indisponible sur cet appareil.")); return; }
   const u = new SpeechSynthesisUtterance(texteParle(m.texte));
-  u.lang = "fr-FR";
-  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith("fr") && x.localService);
+  u.lang = langueActuelle() === "en" ? "en-US" : "fr-FR";
+  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith(langueActuelle()) && x.localService);
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
@@ -1938,6 +2001,18 @@ async function dicter(bouton) {
   setTimeout(() => { if (VOIX.enreg === rec) rec.stop(); }, 120000);   // 2 minutes au plus
 }
 
+// En bas du fil, on y reste quand un message grandit après coup (graphique, quiz, image). Plus haut, rien ne bouge.
+let suiviBas = null;
+function resterEnBas(z) {
+  suiviBas?.();
+  let bas = true;
+  const taille = new ResizeObserver(() => { if (bas) z.scrollTop = z.scrollHeight; });
+  const ajouts = new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) taille.observe(n); })));
+  z.addEventListener("scroll", () => { bas = z.scrollHeight - z.scrollTop - z.clientHeight < 160; }, { passive: true });
+  [z, ...z.children].forEach((e) => taille.observe(e)); ajouts.observe(z, { childList: true });
+  suiviBas = () => { taille.disconnect(); ajouts.disconnect(); };
+}
+
 function defiler(force) {
   const z = $("#messages");
   if (!z) return;
@@ -1951,25 +2026,21 @@ const LIBELLES_OUTILS = {
   maj_fil_rouge: t("app.x.met_jour_son_fil_rouge", "Met à jour son fil rouge"), proposer_lecon: t("app.x.propose_une_lecon", "Propose une leçon"), proposer_identite: t("app.x.propose_un_ajout_son_identite", "Propose un ajout à son identité"),
   carnet: t("app.x.utilise_son_carnet", "Utilise son carnet"), annuaire: t("app.x.consulte_annuaire", "Consulte l'annuaire"), consulter_collegue: t("app.x.consulte_un_collegue", "Consulte un collègue"), tableau: t("app.x.regarde_le_tableau_du_projet", "Regarde le tableau du projet"),
   deleguer: t("app.x.confie_une_tache", "Confie une tâche"), passer_la_main: t("app.x.passe_la_main", "Passe la main"), relire: t("app.x.rend_sa_relecture", "Rend sa relecture"), maj_tache: t("app.x.note_avancement", "Note l'avancement"),
-  prevenir_utilisateur: t("app.x.te_previent", "Te prévient"), ecrire_a: t("app.x.ecrit_un_collegue", "Écrit à un collègue"), outils_externes: t("app.x.liste_les_outils", "Liste les outils"), utiliser_outil: t("app.x.utilise_un_outil", "Utilise un outil"),
+  prevenir_utilisateur: t("app.x.te_previent", "Te prévient"), rappel: t("app.x.gere_un_rappel", "S'occupe d'un rappel"), ecrire_a: t("app.x.ecrit_un_collegue", "Écrit à un collègue"), outils_externes: t("app.x.liste_les_outils", "Liste les outils"), utiliser_outil: t("app.x.utilise_un_outil", "Utilise un outil"),
   lister_fichiers: t("app.x.liste_les_fichiers", "Liste les fichiers"), lire_fichier: t("cpc.outil.pc_lire", "Lit un fichier"), ecrire_fichier: t("app.x.ecrit_un_fichier", "Écrit un fichier"),
   forge_lire: t("app.x.lit_la_fiche_de_agent", "Lit la fiche de l'agent"), forge_brouillon: t("app.x.ecrit_le_brouillon_de_agent", "Écrit le brouillon de l'agent"), forge_tester: t("app.x.passe_les_cas_de_test", "Passe les cas de test (long)"),
+  web_chercher: t("etapes.web_chercher", "Cherche sur le web"), web_lire: t("etapes.web_lire", "Lit une page web"), calculer: t("presence.genre.calcul", "Calcule"), terminal: t("presence.genre.terminal", "Exécute une commande"),
   forge_comparer: t("app.x.compare_avant_et_apres", "Compare avant et après"), forge_installer: t("app.x.demande_installation", "Demande l'installation"),
 };
 function libelleEtape(e) {
   if (e.nom.startsWith("forge3d_")) return "Forge · " + e.nom.slice(8).replace(/_/g, " ");   // outil de Forge appelé directement
   const base = LIBELLES_OUTILS[e.nom] || (e.nom.startsWith("nav_") ? t("app.x.navigue_sur_le_web", "Navigue sur le web") : e.nom.startsWith("mail_") ? t("app.x.occupe_des_mails", "S'occupe des mails")
-    : e.nom.startsWith("projet_") ? t("app.x.travaille_dans_le_depot_de", "Travaille dans le dépôt de code") : e.nom.replace(/_/g, " "));
+    : e.nom.startsWith("projet_") ? t("app.x.travaille_dans_le_depot_de", "Travaille dans le dépôt de code") : t(`cap.outil.${e.nom}.nom`, e.nom.replace(/_/g, " ")));
   const quoi = e.nom === "utiliser_outil" && e.outil ? `${e.serveur ? e.serveur[0].toUpperCase() + e.serveur.slice(1) + " · " : ""}${e.outil.replace(/_/g, " ")}`
     : e.nom === "outils_externes" && e.serveur ? `de ${e.serveur[0].toUpperCase() + e.serveur.slice(1)}`
     : e.nom === "carnet" && e.action ? `(${e.action})` : e.agent ? `: ${E.agents[e.agent]?.nom || e.agent}` : e.chemin ? `: ${e.chemin}` : "";
   return e.nom === "utiliser_outil" && quoi ? quoi : `${base}${quoi ? " " + quoi : ""}`;
 }
-function htmlEtapes(etapes) {
-  return etapes?.length ? `<ol class="etapes-direct">${etapes.slice(-8).map((e) => `<li class="${e.etat}">${e.etat === "debut"
-    ? '<span class="tourne"></span>' : ico(e.etat === "erreur" ? "attention" : "coche", 13)}<span>${esc(libelleEtape(e))}</span></li>`).join("")}</ol>` : "";
-}
-
 function afficherDirect(x) {
   const z = $("#messages");
   if (!z) return;
@@ -1977,12 +2048,12 @@ function afficherDirect(x) {
   if (!el) {
     el = document.createElement("div");
     el.className = "msg direct"; el.dataset.auteur = x.auteur;
-    el.innerHTML = `${av(x.auteur, 30)}<div><div class="bulle-texte"><div class="qui">${esc(x.nom)}</div><span class="t"></span></div></div>`;
+    el.innerHTML = `${av(x.auteur, 68)}<div><div class="bulle-texte"><div class="qui">${esc(x.nom)}</div><span class="t"></span><div class="etapes-zone" role="status"><div></div></div></div></div>`;
     z.append(el);
   }
-  el.querySelector(".t").innerHTML = (x.texte ? md(x.texte)
-    : `<span class="doux">${x.reveil ? t("app.x.se_reveille_le_modele_local", "se réveille (le modèle local dormait), jusqu'à une minute…") : x.etapes?.length ? "" : t("app.statut.reflechit", "réfléchit…")}</span>`)
-    + htmlEtapes(x.etapes);
+  el.querySelector(".t").innerHTML = x.texte ? md(x.texte)
+    : x.reveil ? `<span class="doux">${t("app.x.se_reveille_le_modele_local", "se réveille (le modèle local dormait), jusqu'à une minute…")}</span>` : "";
+  poserEtapes(el.querySelector(".etapes-zone"), htmlEtapes(x, { esc, ico, libelle: libelleEtape }));
   defiler();
 }
 
@@ -2502,6 +2573,7 @@ function htmlValidation(v) {
     + (SANS_TOUJOURS.includes(v.outil) ? "" : `<button type="submit" class="dec-lien" data-decision="toujours">${t("app.x.toujours_autoriser", "Toujours autoriser")}</button>`);
   return `<form class="carte validation dec-carte${v.avant_apres || v.liste_outils ? " dec-large" : ""}" data-n="${v.id}">
       ${DEC.tete(v, `<b>${esc(v.nom)}</b> ${esc(t("app.dec.veut", "veut"))} ${esc(v.resume)}`)}
+      ${v.externe && ["terminal", "projet_commande"].includes(v.outil) ? `<p class="doux">${esc(t("app.dec.pourquoi_externe", "Cette conversation contient un mail, une page ou une pièce jointe : une commande y attend toujours ton accord."))}${v.fil ? ` <button type="button" class="lien" data-action="retirer-externe" data-fil="${esc(v.fil)}">${esc(t("app.x.retirer_ce_contenu_de_la", "Retirer ce contenu de la conversation"))}</button>` : ""}</p>` : ""}
       ${v.avant_apres ? avantApres(v.avant_apres) : ""}
       ${v.liste_outils ? listeOutils(v.liste_outils) : ""}
       ${champs.length ? `<div class="dec-champs">${champs.map(([k, val]) => `<label>${esc(t("app.dec.champ." + k, k))}</label>${String(val).length > 80
@@ -2569,10 +2641,12 @@ function brancherValidations(racine, apres, options = {}) {
 
 const SECTIONS = [
   { id: "profil", icone: "personne", nom: "Profil", sous: "Cet appareil, notifications, empreinte, préférences" },
+  { id: "nouveautes", icone: "enveloppe", nom: "Nouveautés", sous: "Ce qui change, et des astuces", vue: () => NOUV.vue() },
   { id: "intelligence", icone: "puce", nom: "Intelligence", sous: "L'IA de ton PC, ou celle d'un fournisseur" },
   { id: "memoire", icone: "memoire", nom: "Mémoire", sous: "Importer ta mémoire, ce que savent les agents" },
   { id: "connexions", lien: "#/connexions", icone: "fil", nom: "Connexions", sous: "Courrier, services en ligne, navigateur" },
   { groupe: "Automatisation" },
+  { id: "rappels", icone: "cloche", nom: "Rappels", sous: "Ce que Flamou te rappelle, et quand", vue: () => RAP.vue() },
   { id: "routines", icone: "horloge", nom: "Routines", sous: "Ce que les agents font d'eux-mêmes", vue: (a) => vueRoutines(a) },
   { id: "capacites", lien: "#/capacites", icone: "etincelle", nom: "Capacités", sous: "Ce que chaque agent peut faire sur ton PC et tes outils" },
   { id: "competences", icone: "diplome", nom: "Compétences", sous: "Tâches apprises en les montrant", vue: () => vueCompetences() },
@@ -2584,6 +2658,7 @@ const SECTIONS = [
   { id: "regles", icone: "bouclier", nom: "Règles", sous: "Actions toujours autorisées", vue: () => vueRegles() },
   { id: "sauvegarde", icone: "boite", nom: "Sauvegarde", sous: "Sauvegarder, restaurer, changer de PC, tout effacer", vue: () => vueSauvegarde() },
   { id: "audit", icone: "journal", nom: "Journal d'audit", sous: "Tout ce que les agents ont fait", vue: () => vueAudit() },
+  { id: "rapport", icone: "attention", nom: "Rapport de panne", sous: "De quoi te faire aider, sans tes clés ni tes conversations", vue: () => SOL.vueRapport() },
 ];
 const grandReglages = () => matchMedia("(min-width: 1000px)").matches;
 const estMobileReglages = () => matchMedia("(max-width: 799px)").matches;
@@ -2594,11 +2669,13 @@ const zone = () => $("#reglages-corps") || $("#vue");
 const GROUPES_REGLAGES_MOBILE = [
   ["Essentiel", [
     ["profil", "Toi, préférences, notifications, urgence, licence"],
+    ["nouveautes", null],
     ["intelligence", "Fournisseur d'IA, clés API, dépenses"],
     ["memoire", null],
     ["appareils", "Appareils autorisés et accès"],
   ]],
   ["Équipe et accès", [
+    ["rappels", null],
     ["connexions", null],
     ["capacites", "Ce que chaque agent peut faire"],
     ["permissions", "Accès des agents et comptes"],
@@ -2609,13 +2686,14 @@ const GROUPES_REGLAGES_MOBILE = [
     ["competences", "Tâches apprises depuis le PC"],
     ["activite", null],
     ["audit", null],
+    ["rapport", null],
     ["sauvegarde", "Sauvegarder tes données"],
   ]],
 ];
 
 function navReglages(actif) {
   return SECTIONS.map((x) => x.groupe ? `<div class="groupe">${esc(nomGroupeSec(x.groupe))}</div>`
-    : `<a href="${x.lien || `#/plus/${x.id}`}" class="${x.id === actif ? "actif" : ""}"><span class="ico-section">${ico(x.icone, 15)}</span>${esc(nomSection(x))}</a>`).join("")
+    : `<a href="${x.lien || `#/plus/${x.id}`}" class="${x.id === actif ? "actif" : ""}"><span class="ico-section">${ico(x.icone, 15)}</span>${esc(nomSection(x))}${x.id === "nouveautes" ? NOUV.pastille() : ""}</a>`).join("")
     + `<div class="groupe">${esc(t("app.sec.grp_outils", "Outils"))}</div><a href="#/direct"><span class="ico-section">${ico("ecran", 15)}</span>${esc(t("app.sec.ecran_direct", "Écran en direct"))}</a>`;
 }
 
@@ -2624,7 +2702,7 @@ async function vueReglages(section, arg, rendu) {
   if (!grandReglages() && !section) {
     titre(t("nav.profil_reglages", "Profil et réglages"));
     const ligne = (href, icone, nom, sous) => `<a class="ligne-section" href="${href}"><span class="ico-section">${ico(icone, 15)}</span>
-      <span class="grandit"><b>${esc(nom)}</b><small>${esc(sous)}</small></span><span class="fl">›</span></a>`;
+      <span class="grandit"><b>${esc(nom)}</b><small>${esc(sous)}</small></span>${href === "#/plus/nouveautes" ? NOUV.pastille() : ""}<span class="fl">›</span></a>`;
     let groupes;
     if (estMobileReglages()) {
       groupes = GROUPES_REGLAGES_MOBILE.map(([g, items]) => [g, items.map(([id, sousMobile]) => {
@@ -2753,6 +2831,10 @@ const SECTIONS_PROPRES = {
           ${interrupteur(VOIX.auto, "lecture-auto")}</div>
         <div class="rangee"><div class="grandit"><b>${esc(t("app.profil.anim_titre", "Animations des avatars"))}</b><small>${esc(t("app.profil.anim_aide", "Les agents bougent selon ce qu'ils font : réfléchit, écrit, navigue, attend…"))}</small></div>
           ${interrupteur(animOui, "animations")}</div>
+        <div class="rangee"><div class="grandit"><b>${esc(t("app.profil.presence_titre", "Agents sur l'écran du PC"))}</b><small>${esc(t("app.profil.presence_aide", "Quand Flamou est réduit ou derrière une autre fenêtre, ils travaillent en bas de ton écran. Clique sur l'un d'eux pour revenir à sa conversation. Il faut l'application de bureau."))}</small></div>
+          <div class="segment" role="group" aria-label="${esc(t("app.profil.presence_titre", "Agents sur l'écran du PC"))}">${[["jamais", "Jamais"], ["travail", "Au travail"], ["toujours", "Toujours"]].map(([k, nom]) => `<button type="button" class="${E.inst.presence_bureau === k ? "actif" : ""}" data-action="presence-bureau" data-quand="${k}" aria-pressed="${E.inst.presence_bureau === k}">${esc(t("app.profil.presence_" + k, nom))}</button>`).join("")}</div></div>
+        ${BARRE.html()}
+        ${MONTRE.html()}
         ${SONS === MUET ? "" : `<div class="rangee repliable rangee-sons"><div class="grandit"><b>${esc(t("app.profil.sons_titre", "Sons du campement"))}</b><small>${esc(t("app.profil.sons_aide", "Le feu, une carte à valider, un message, les agents qui se parlent. Sans animations, le feu se tait."))}</small></div>
           <div class="controles-sons"><input type="range" class="curseur-sons" min="0" max="100" step="5" value="${Math.round(SONS.volume() * 100)}" data-sons-volume aria-label="${esc(t("app.profil.sons_volume_aria", "Volume des sons"))}"${SONS.coupe() ? " disabled" : ""}>
           ${interrupteur(!SONS.coupe(), "sons")}</div></div>`}
@@ -2764,6 +2846,7 @@ const SECTIONS_PROPRES = {
           <small>${esc(t("app.profil.urgence_aide", "Tout s'arrête tout de suite ; le travail reste en file et reprend quand tu le décides. Aussi en haut à droite, partout."))}</small></div>
           <button class="bouton ${E.inst.arret_global ? "" : "danger"}" data-action="arret-global">${esc(E.inst.arret_global ? t("app.routines.reprendre", "Reprendre") : t("nav.tout_arreter", "Tout arrêter"))}</button></div></div>
       ${htmlLicence(E.moi.code_source)}</div>`;
+    BARRE.monter(); MONTRE.monter();
   },
 
   async intelligence() {
@@ -2820,14 +2903,19 @@ function dessinerPageIA() {
       : `${t("app.x.pour_tous_les_agents_changer", "Pour tous les agents. Changer coupe {a} environ 7 s et vide sa mémoire de travail.", { a: esc(nomLocal()) })}`}</small></div>
     ${m && m.mode !== "inconnu" && !m.bascule ? `<div class="segment">${[["normal", t("app.x.normal", "Normal")], ["grand", t("app.x.grand_contexte", "Grand contexte")]].map(([k, n]) =>
       `<button class="${m.mode === k ? "actif" : ""}" ${m.mode === k ? "" : `data-action="mode-local" data-mode="${k}"`}>${n}</button>`).join("")}</div>` : ""}</div>`;
+  // Profil « petit modèle » : consignes courtes et outils du métier, pour un modèle de 14 milliards de paramètres ou moins.
+  const pm = d?.petit_modele, petit = !pm ? "" : `<div class="rangee rangee-petit-modele"><div class="grandit"><b>${t("app.ia.petit_titre", "Profil petit modèle")}</b><small>${t("app.ia.petit_aide", "Consignes plus courtes et, pour chaque agent, les seuls outils de son métier. Auto : dès que le modèle a 14 milliards de paramètres ou moins, ou une petite mémoire de travail.")}
+      <span class="etat-petit-modele${pm.actif ? " ok" : ""}">${pm.actif ? t("app.ia.petit_actif", "En service en ce moment.") : t("app.ia.petit_inactif", "Pas en service en ce moment.")}</span></small></div>
+    <div class="segment" role="group" aria-label="${esc(t("app.ia.petit_titre", "Profil petit modèle"))}">${[["auto", t("app.ia.petit_auto", "Auto")], ["oui", t("app.ia.petit_oui", "Oui")], ["non", t("app.ia.petit_non", "Non")]].map(([k, n]) =>
+      `<button type="button" class="${pm.choix === k ? "actif" : ""}" data-action="petit-modele" data-choix="${k}" aria-pressed="${pm.choix === k}">${n}</button>`).join("")}</div></div>`;
   const corpsIA = !d ? `<p class="vide">${t("commun.chargement", "Chargement…")}</p>`
     : estMobileReglages()
-      ? htmlCleAPIMobile(d) + htmlDefautIA(d) + htmlBudgetIA(d) + htmlAbonnement(d.abonnement)
+      ? htmlCleAPIMobile(d) + htmlDefautIA(d) + SOL.htmlSecours(d.secours) + htmlBudgetIA(d) + htmlAbonnement(d.abonnement)
         + `<details class="reglages-pc-avance verre"><summary><b>${t("app.x.modeles_locaux_sur_le_pc", "Modèles locaux sur le PC")}</b><small>${t("app.x.carte_graphique_telechargements_ollama_et", "Carte graphique, téléchargements, Ollama et LM Studio (à gérer plutôt depuis le PC)")}</small></summary><div class="reglages-pc-avance-corps">${htmlCePC(d, CI.machine)}${htmlSourceLocale(d)}</div></details>`
-      : htmlCePC(d, CI.machine) + htmlAutresIA(d) + htmlDefautIA(d) + htmlBudgetIA(d) + htmlAbonnement(d.abonnement);
+      : htmlCePC(d, CI.machine) + htmlAutresIA(d) + htmlDefautIA(d) + SOL.htmlSecours(d.secours) + htmlBudgetIA(d) + htmlAbonnement(d.abonnement);
   ici.innerHTML = `<h2>${t("app.panneau.en_ce_moment", "En ce moment")}</h2><div class="groupe-reglages verre">
       <div class="rangee repliable"><span class="pastille ${pastilleIA()}"></span><div class="grandit"><b>${esc(e.texte)}</b><small>${esc(details)}</small>
-        ${e.avance !== null && e.avance !== undefined ? `<div class="jauge"><b style="width:${e.avance}%"></b></div>` : ""}</div>${boutonsIA({ boutons: e.boutons.filter((b) => b.action !== "ouvrir-ia") })}</div>${modes}</div>
+        ${e.avance !== null && e.avance !== undefined ? `<div class="jauge"><b style="width:${e.avance}%"></b></div>` : ""}</div>${boutonsIA({ boutons: e.boutons.filter((b) => !["ouvrir-ia", "secours-accord"].includes(b.action)) })}</div>${modes}${petit}</div>
     ${corpsIA}`;
 }
 
@@ -3527,9 +3615,10 @@ async function vueCompetences() {
     ? t("app.x.apprends_une_tache_depuis_chrome", "Apprends une tâche depuis Chrome sur ton PC : tu pourras ensuite la lancer ici.")
     : t("app.x.montre_une_tache_une_fois", "Montre une tâche une fois dans Chrome : l'agent saura la refaire.");
   zone().innerHTML = `<div class="page"><p class="note">${note}</p>
+    <div class="actions"><a class="bouton" href="#/ajouter-competence">${esc(t("solidite.comp.bouton", "Ajouter depuis un fichier ou un lien"))}</a></div>
     ${competences.length ? `<div class="groupe-reglages verre">${competences.map((c) => `<a class="rangee lien-rangee" href="#/competence/${c.nom}">
       <span class="ico-section">${ico("diplome", 15)}</span><span class="grandit"><b>/${esc(c.nom)}</b><small>${esc(c.description)}</small>
-      <small>${t("app.x.etapes_apprise", "{a} · {b} étapes · apprise {c}", { a: esc(c.site || ""), b: c.etapes, c: quand(c.creee_le) })}</small></span><span class="fl">›</span></a>`).join("")}</div>`
+      <small>${c.ecrite ? t("solidite.comp.ecrite_le", "Méthode écrite · ajoutée {quand}", { quand: quand(c.creee_le) }) : t("app.x.etapes_apprise", "{a} · {b} étapes · apprise {c}", { a: esc(c.site || ""), b: c.etapes, c: quand(c.creee_le) })}</small></span><span class="fl">›</span></a>`).join("")}</div>`
       : `<div class="etat-vide">${ico("diplome", 34)}<b>${t("app.x.aucune_competence", "Aucune compétence")}</b><span>${vide}</span></div>`}</div>`;
 }
 
@@ -3542,7 +3631,8 @@ async function vueCompetence(nom) {
       <label>${t("app.x.ce_qu_elle_fait", "Ce qu'elle fait")}</label><input type="text" name="description" value="${esc(c.description || "")}">
       <div class="actions"><button class="bouton principal">${t("app.moi.enregistrer", "Enregistrer")}</button>
         <button type="button" class="bouton danger" data-action="competence-supprimer" data-nom="${esc(c.nom)}">${t("app.x.supprimer_2", "Supprimer")}</button></div></form>
-    <h2>${t("app.x.etapes", "Étapes")}</h2><div class="carte"><pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(c.texte.split("\n").slice(1, -1).join("\n"))}</pre></div>
+    <h2>${c.consignes ? t("solidite.comp.methode", "Méthode") : t("app.x.etapes", "Étapes")}</h2><div class="carte"><pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:inherit">${esc(c.consignes || c.texte.split("\n").slice(1, -1).join("\n"))}</pre></div>
+    ${c.origine ? `<p class="note">${esc(t("solidite.comp.origine", "Vient de {lien}", { lien: c.origine }))}</p>` : ""}
     <h2>${t("app.x.la_lancer", "La lancer")}</h2><form class="carte" id="form-lancer"><label>${t("app.x.avec_quel_agent", "Avec quel agent")}</label>
       <select name="agent">${Object.values(E.agents).map((a) => `<option value="${a.id}">${esc(a.nom)}</option>`).join("")}</select>
       <label>${t("app.x.precisions_facultatif", "Précisions (facultatif)")}</label><input type="text" name="precisions" placeholder="${t("app.x.ex_pour_rayan_proposer_100", "ex. pour Rayan, proposer 100 €")}">
@@ -3695,6 +3785,12 @@ async function vuePermissions() {
 // --- actions (boutons) --------------------------------------------------------------------
 
 const ACTIONS = {
+  async "fermer-message"(d) { const fil = E.fil; await api(`/api/fils/${encodeURIComponent(fil)}/messages/${d.id}/fermer`, { methode: "POST" }); retirerMessage(d.id); rafraichirCote(); },
+  async "reessayer-message"(d, el) {
+    el.disabled = true;
+    try { await api(`/api/fils/${encodeURIComponent(E.fil)}/messages/${d.id}/reessayer`, { methode: "POST" }); retirerMessage(d.id); }
+    finally { el.disabled = false; }
+  },
   fermer: () => $("#modale").close(),
   "medias-agent": (d) => { location.hash = "#/agent/" + d.agent + "/bibliotheque"; },
   "editer-avatar": (d) => editerAvatar(d.id),
@@ -3707,6 +3803,18 @@ const ACTIONS = {
     if (!code || code === langueActuelle()) return;
     await definirLangue(code);
     toast(t("langue.modifiee", "Langue mise à jour."));
+  },
+  async "petit-modele"(d) {
+    if (CI.d?.petit_modele?.choix === d.choix) return;
+    const r = await api("/api/ia/petit-modele", { methode: "POST", corps: { choix: d.choix } });
+    if (CI.d) CI.d.petit_modele = r;
+    dessinerPageIA();
+    toast(r.actif ? t("app.ia.petit_toast_oui", "Profil petit modèle en service : dès le prochain message.") : t("app.ia.petit_toast_non", "Profil normal : dès le prochain message."));
+  },
+  async "presence-bureau"(d) {
+    const r = await api("/api/presence-bureau", { methode: "POST", corps: { quand: d.quand } });
+    E.inst.presence_bureau = r.presence_bureau;
+    router();
   },
   animations() {
     const moins = document.body.classList.toggle("moins-animations");
@@ -3740,6 +3848,7 @@ const ACTIONS = {
       <a class="bouton" href="#/creer-agent" data-action="fermer-modale">${t("app.x.un_agent", "{a} Un agent", { a: ico("personne", 16) })}</a>
       <a class="bouton" href="#/nouveau-salon" data-action="fermer-modale">${t("app.x.un_salon_plusieurs_agents", "{a} Un salon (plusieurs agents)", { a: ico("bulle", 16) })}</a>
       <a class="bouton" href="#/nouvelle-tache" data-action="fermer-modale">${t("app.x.une_tache_confier", "{a} Une tâche à confier", { a: ico("tache", 16) })}</a>
+      <a class="bouton" href="#/rappels" data-action="fermer-modale">${ico("cloche", 16)} ${esc(t("app.x.un_rappel", "Un rappel"))}</a>
       <a class="bouton" href="#/routine/" data-action="fermer-modale">${t("app.x.une_routine", "{a} Une routine", { a: ico("horloge", 16) })}</a></div>`);
   },
   "fermer-modale"(d, el) { $("#modale").close(); location.hash = el.getAttribute("href"); },
@@ -3829,9 +3938,9 @@ const ACTIONS = {
     toast(e.pret ? t("app.x.le_bac_sable_est_pret", "Le bac à sable est prêt.") : `${t("app.x.pas_encore", "Pas encore : {a}", { a: e.raison })}`); vueReglages("permissions");
   },
   async "bac-oublier"(d) { await reglerBac(d.agent, "oublier", d.chemin); vueReglages("permissions"); },
-  async "retirer-externe"() {
+  async "retirer-externe"(d) {
     if (!confirm(t("app.x.retirer_le_contenu_externe_les", "Retirer le contenu externe ?\n\nLes agents de cette conversation oublient ce qu'ils ont lu dehors (mail, page, pièce jointe) et ce qu'ils en ont dit. Tes messages restent. Les commandes repassent sans ton accord."))) return;
-    montrerExterne((await api(`/api/fils/${encodeURIComponent(E.fil)}/contenu-externe/retirer`, { methode: "POST" })).externe);
+    await api(`/api/fils/${encodeURIComponent(d.fil || E.fil)}/contenu-externe/retirer`, { methode: "POST" });
     toast(t("app.x.contenu_externe_retire", "Contenu externe retiré."));
   },
   async confirmer(d) {
@@ -3915,6 +4024,12 @@ const ACTIONS = {
     else dicter(bouton);                  // sans dictée en direct (ou navigateur trop ancien) : l'ancienne dictée, transcrite à la fin
   },
   "dicter-annuler"() { DICT.annuler(); },
+  "mains-libres"() {
+    const f = E.filInfo;
+    if (ML.actif()) { ML.quitter(); return; }
+    speechSynthesis?.cancel(); VOIX.audio?.pause();
+    ML.demarrer({ fil: f.id, agent: f.id.replace(/^prive:/, ""), nom: nomFil(f) });
+  },
   "lecture-auto"() {
     VOIX.auto = !VOIX.auto;
     try { localStorage.setItem("lecture-auto", VOIX.auto ? "1" : "0"); } catch (e) { /* pas de stockage : réglage pour cette session */ }
@@ -4141,7 +4256,10 @@ function htmlTableau(d) {
 }
 
 const MAJ = misesAJour({ api, esc, toast, avecEmpreinte, enPremier: () => CHEMIN.enPremier() });
-Object.assign(ACTIONS, ACTIONS_IA, ACTIONS_ID, ACTIONS_PR, CHEMIN.ACTIONS, MAJ.ACTIONS);
+const SOL = solidite({ api, esc, toast, erreur, zone, titre, interrupteur, copier: (x) => copierTexte(x), relire: () => relirePageIA(), filOuvert: () => E.fil });
+const NOUV = nouveautes({ api, esc, zone, titre });
+const RAP = rappels({ api, esc, toast, erreur, zone, titre, interrupteur, moi: () => E.moi, sonner: () => SONS.rappel(), changer: () => rafraichirAccueil() });
+Object.assign(ACTIONS, ACTIONS_IA, ACTIONS_ID, ACTIONS_PR, CHEMIN.ACTIONS, MAJ.ACTIONS, RAP.ACTIONS, SOL.ACTIONS);
 
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-action]");
@@ -4683,6 +4801,7 @@ function appliquerEtat(inst) {
   }
   if ($("#section-intelligence") && (JSON.stringify(avant) !== JSON.stringify(inst.mode) || JSON.stringify(avantIA) !== JSON.stringify(inst.ia))) relirePageIA();
   $("#b-fils").textContent = inst.non_lus || "";
+  if (inst.finis) navigator.setAppBadge?.(inst.finis)?.catch(() => {}); else navigator.clearAppBadge?.()?.catch(() => {});      // le « 1 » sur l'icône
   document.querySelectorAll(".b-cartes").forEach((b) => { b.textContent = (inst.validations + inst.bloquees + inst.lecons + (inst.prs || 0)) || ""; });
   CHEMIN.etatChange(avantIA);
   SELECTEUR_MODELE.surEtat();
@@ -4698,14 +4817,17 @@ function appliquerEtat(inst) {
 }
 
 function brancherEvenements() {
-  const es = new EventSource("/api/evenements");
+  const es = new EventSource("/api/evenements?page=" + PAGE);
+  es.onopen = presence;
   es.onmessage = (ev) => {
     const d = JSON.parse(ev.data);
+    if (d.type === "devant") return;
+    if (d.type === "aller") { if (d.page === PAGE) location.hash = "#/fil/" + encodeURIComponent(d.fil); return; }      // un clic sur l'agent à l'écran
     if (d.type === "etat") {
       const avant = JSON.stringify(E.inst.agents || {});
       appliquerEtat(d);
       bandeauTelephone(d.telephone);
-      SONS.etats(d.agents);      // réflexion tant qu'un agent travaille, sommeil quand un agent s'endort
+      SONS.etats(d.agents);      // sommeil quand un agent s'endort
       if (E.dernierEtat && d.validations > E.dernierEtat.validations) SONS.validation();      // une carte de plus t'attend
       if (Object.keys(d.agents || {}).some((id) => !E.agents[id])) chargerAgents().then(() => { rafraichirCote(); CAMP.suivre(); }).catch(() => {});      // un agent vient d'être installé
       if (avant !== JSON.stringify(d.agents)) {
@@ -4727,12 +4849,12 @@ function brancherEvenements() {
     } else if (d.type === "telephone_demande") {
       verifierDemandesTelephone().catch(() => {});
     } else if (d.type === "message") {
-      // Pour toi (le serveur a choisi cet appareil) : deux notes de bois ; la carte à valider a déjà sa clochette.
+      // Pour toi : le son vient avec l'évènement « fini », quand la conversation est calme ; la carte à valider a déjà sa clochette.
       // Le travail entre agents, qui ne te dérange pas : leur babil.
-      if (d.notif) { if (d.notif.appareils.includes(E.moi.appareil.id) && !d.texte?.startsWith("Carte de validation")) SONS.message(); }
-      else if (d.auteur?.startsWith("agent:") && /^(salon|dm|tache):/.test(d.fil)) SONS.babiller(d.auteur.slice(6), d.texte);
+      const enCours = E.direct[d.fil]?.auteur === d.auteur ? E.direct[d.fil] : null;
+      if (!d.notif && d.auteur?.startsWith("agent:") && /^(salon|dm|tache):/.test(d.fil)) SONS.babiller(d.auteur.slice(6), d.texte);
       if (d.auteur?.startsWith("agent:")) aFiniDEcrire(d.auteur.slice(6));
-      if (d.auteur === "guilde" && /^(?:ALERTE : )?T-\d+ « .+ » est terminée par /.test(d.texte || "")) SONS.tacheFinie();
+      if (enCours) delete E.direct[d.fil];
       if (E.fil === d.fil) {
         delete E.direct[d.fil];
         $("#messages")?.querySelectorAll(`.msg.direct[data-auteur="${CSS.escape(d.auteur)}"]`).forEach((x) => x.remove());
@@ -4758,17 +4880,18 @@ function brancherEvenements() {
             if (direct) direct.insertAdjacentHTML("beforebegin", html); else z.insertAdjacentHTML("beforeend", html);
           }
           defiler(d.auteur === "utilisateur");
-          if (d.auteur === "guilde") remplirCartes();
-          if (VOIX.auto && d.auteur.startsWith("agent:") && !document.hidden) lireAVoixHaute(d.id);
+          if (d.auteur === "guilde") remplirCartes(); else completerQuiz();
+          if (VOIX.auto && !ML.actif() && d.auteur.startsWith("agent:") && !document.hidden) lireAVoixHaute(d.id);
         }
-        if (d.auteur !== "utilisateur") api(`/api/fils/${encodeURIComponent(d.fil)}/contenu-externe`).then((r) => { if (E.fil === d.fil) montrerExterne(r.externe); }).catch(() => {});
-        api(`/api/fils/${encodeURIComponent(d.fil)}/lu`, { methode: "POST", corps: { id: d.id } }).catch(() => {});
-      }
+        noterLu(d.fil, d.id);
+      } else if (ATELIER.voit(d.fil)) noterLu(d.fil, d.id);
       rafraichirCote();
       notifier(d);
       // Les agents à l'écran se tournent vers le nouveau message (ou vers sa conversation dans la liste).
       if (d.auteur !== "utilisateur") setTimeout(() => M3D?.regarder(E.fil === d.fil ? document.querySelector(`#messages [data-id~="${d.id}"]`)
         : document.querySelector(`#cote a.fil[data-fil="${CSS.escape(d.fil)}"]`), (d.auteur || "").replace(/^agent:/, "")), 350);
+    } else if (d.type === "fini") {       // une réponse ou une tâche vient de finir : un seul son, même page réduite
+      if (d.notif.appareils.includes(E.moi.appareil.id) && !ML.actif()) SONS.fini(d.tache);
     } else if (d.type?.startsWith("installation_")) {       // téléchargement d'un outil : la proposition, la barre, la fin ou l'erreur
       INST.recevoir(d);
     } else if (d.type === "reglages_chat") {       // autonomie, recherche, raisonnement : changés ici ou sur un autre appareil
@@ -4781,7 +4904,7 @@ function brancherEvenements() {
     } else if (d.type === "outil") {
       const e = JSON.parse(d.texte || "{}"), ancien = E.direct[d.fil];
       const x = ancien && ancien.auteur === d.auteur ? ancien : { auteur: d.auteur, nom: d.nom, texte: "" };
-      x.etapes = (x.etapes || []).filter((y) => y.id !== e.id).concat(e);
+      noterEtape(x, e); x.reveil = false;
       E.direct[d.fil] = x;
       if (E.fil === d.fil) afficherDirect(x);
       const panneau = document.querySelector(`#panneau .etape-agent[data-agent="${CSS.escape(d.auteur.slice(6))}"]`);
@@ -4795,21 +4918,28 @@ function brancherEvenements() {
       }
       const ancien = E.direct[d.fil];
       const x = ancien && ancien.auteur === d.auteur ? ancien : { auteur: d.auteur, nom: d.nom, texte: "" };
-      if (d.type === "texte") x.texte += d.texte;
+      x.reveil = false;
+      if (d.type === "texte") noterTexte(x, d.texte);
       E.direct[d.fil] = x;
       if (E.fil === d.fil) afficherDirect(x);
     } else if (d.type === "telephone.etat") {
       evenementTelephone(d);
     } else if (d.type === "mise_a_jour") {
       MAJ.evenement(d.maj);
+    } else if (d.type === "rappel" || d.type === "rappel_change") {
+      RAP.evenement(d).catch(() => {});
     } else if (d.type === "ia.etalonnage") {
       CHEMIN.surEvenement(d);
+    } else if (d.type === "message_ferme") {
+      if (E.fil === d.fil) retirerMessage(d.message);
+      rafraichirCote();
     } else if (d.type === "reaction") {
       if (E.fil === d.fil) mettreAJourReactions(d.message, d.reactions || []);
     } else if (d.type === "rien") {
       delete E.direct[d.fil];
       if (E.fil === d.fil) $("#messages")?.querySelectorAll(".msg.direct").forEach((x) => x.remove());
     }
+    ML.evenement(d);
     ATELIER.evenement(d);
     CAMP.evenement(d);
     BULLE.evenement(d);
@@ -4831,7 +4961,7 @@ async function notifier(d) {
   const titreN = d.auteur === "guilde" ? "{{PRODUIT}}" : d.nom;
   if (n.mode === "systeme" && E.moi.push && document.visibilityState !== "visible") return;   // le push s'en charge
   if (n.mode === "discret" || document.visibilityState === "visible" || Notification?.permission !== "granted") {
-    toast(`${titreN} : ${d.texte.slice(0, 140)}`, lien);
+    toast(`${titreN} : ${VIS.enMots(d.texte).slice(0, 140)}`, lien);
     return;
   }
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -4839,8 +4969,33 @@ async function notifier(d) {
   if (reg) reg.showNotification(titreN, options); else new Notification(titreN, options);
 }
 
+// Flamou est-il devant toi ? Réduit, ou derrière une autre fenêtre : ses sons se taisent et ses agents passent à l'écran du PC.
+// Sous Wayland, une fenêtre réduite se dit encore « visible » : perdre le clavier compte aussi, passé un instant.
+const PAGE = Math.random().toString(36).slice(2, 12);
+let ailleurs = false, minuteurAilleurs = 0, aLire = null;
+const devantToi = () => !document.hidden && !ailleurs;
+// Lu seulement si Flamou est devant toi : sinon la réponse reste à voir, et l'icône garde son « 1 » jusqu'à ton retour.
+function noterLu(fil, id) {
+  if (!devantToi()) { aLire = { ...aLire, [fil]: id }; return; }
+  api(`/api/fils/${encodeURIComponent(fil)}/lu`, { methode: "POST", corps: { id } }).catch(() => {});
+}
 function presence() {
-  api("/api/presence", { methode: "POST", corps: { visible: document.visibilityState === "visible" } }).catch(() => {});
+  if (aLire && devantToi()) { const l = aLire; aLire = null; for (const [fil, id] of Object.entries(l)) if (E.fil === fil || ATELIER.voit(fil)) noterLu(fil, id); }
+  const visible = !document.hidden, agent = E.fil?.startsWith("prive:") ? E.fil.slice(6) : null;
+  SONS.absent(!devantToi());
+  api("/api/presence", { methode: "POST", corps: { visible, regarde: visible && document.hasFocus(), page: PAGE, devant: devantToi(), agent } }).catch(() => {});
+}
+function suivrePremierPlan() {
+  const souris = matchMedia("(pointer: fine)").matches;      // un téléphone n'a pas d'autre fenêtre par-dessus
+  addEventListener("focus", () => { clearTimeout(minuteurAilleurs); ailleurs = false; presence(); });
+  addEventListener("blur", () => {
+    clearTimeout(minuteurAilleurs);
+    minuteurAilleurs = setTimeout(() => { ailleurs = souris && !document.hasFocus(); presence(); }, 700);
+  });
+  document.addEventListener("visibilitychange", () => { clearTimeout(minuteurAilleurs); ailleurs = false; presence(); });
+  addEventListener("hashchange", () => setTimeout(presence, 600));      // l'agent de la conversation ouverte a changé
+  addEventListener("pagehide", () => fetch("/api/presence", { method: "POST", keepalive: true, credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Guilde": "1" }, body: JSON.stringify({ visible: false, page: PAGE, devant: false }) }).catch(() => {}));
 }
 
 // --- empreinte (clé d'accès) et notifications push ---------------------------------------------
@@ -4989,12 +5144,14 @@ async function demarrer() {
   if (modeApercu) CONTROLE_PC.simuler({ agent: paramsApercu.get("agent") || undefined, outil: modeApercu === "terminal" ? "terminal" : "bureau_agir", guide: modeApercu === "guide" });
   if (paramsApercu.get("apercu-marche")) setTimeout(() => CONTROLE_PC.simuler({ agent: paramsApercu.get("agent") || undefined, outil: "bureau_agir", duree_ms: 2000, delai_retrait_ms: 450 }), 650);
   verifierDemandesTelephone().catch(() => {});      // une fenêtre téléphone en attente s'ouvre au retour
-  presence(); setInterval(presence, 30000);
-  document.addEventListener("visibilitychange", presence);
+  suivrePremierPlan(); presence(); setInterval(presence, 30000);
   document.addEventListener("visibilitychange", () => document.body.classList.toggle("cachee", document.hidden));
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && E.perimee) location.reload(); });
+  // {{PRODUIT}} a été mis à jour : la page se recharge quand tu passes à autre chose ou reviens, jamais au milieu d'un message ou d'une conversation à la voix.
+  const rafraichirPage = () => { if (E.perimee && !ML.actif() && !document.querySelector("dialog[open]") && !$("#saisie textarea")?.value.trim() && !$(".pieces-attente")?.children.length) location.reload(); };
+  document.addEventListener("visibilitychange", rafraichirPage); addEventListener("blur", rafraichirPage); addEventListener("focus", rafraichirPage);
   window.addEventListener("hashchange", router);
   MAJ.charger();
+  RAP.charger().catch(() => {});      // ce qui a sonné pendant l'absence
   if (paramsApercu.get("bienvenue") === "1") return CHEMIN.premierLancement({ apercu: true }).catch(erreur);
   if (premier) {
     await CHEMIN.premierLancement().catch(erreur);
@@ -5002,7 +5159,8 @@ async function demarrer() {
     return;
   }
   router();
-  if (!E.moi.utilisateur.nom) modale(formulaireMoi(E.moi.utilisateur, true));
+  if (E.moi.utilisateur.nom) annoncerBarre({ esc, api, toast }).then((dite) => NOUV.charger(!dite)).catch(() => {});
+  else modale(formulaireMoi(E.moi.utilisateur, true));
 }
 
 demarrer();

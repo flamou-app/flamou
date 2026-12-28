@@ -35,6 +35,7 @@ Paquet Python (`>= 3.12`, point d'entrée CLI `guilde = "guilde.cli:main"`, dép
 - `guilde/equipe.py` & `guilde/orchestrateur.py` : répartition de la parole, délégation, passations, tableau des tâches, relecture et garde-fous.
 - `guilde/forgeron.py` : création, brouillons, tests, comparaisons et installation de fiches d'agents.
 - `guilde/routines.py` & `guilde/pages.py` : routines configurées dans `donnees/routines.yaml` sur horaire ou événement (`tache_terminee`, `tache_bloquee`, `fichier:<chemin>`, `webhook`, `page:<url>` surveillée) ; réponse `RIEN` = silence total.
+- `guilde/rappels.py` & `guilde/heures.py` : rappels (table `rappels` de `guilde.sqlite` : `prevu` → `sonne` → `termine`) et lecture des heures en français et en anglais. Un fil de l'orchestrateur les fait sonner chaque seconde, avec les règles d'horaire des routines ; sonner et annoncer sont deux étapes écrites en base, chacune faite une fois. `guilde/web/rappels.py` choisit qui prévenir et masque le texte s'il le faut ; `guilde/notification_pc.py` parle au bureau (D-Bus sous Linux, PowerShell sous Windows ; `GUILDE_NOTIFICATIONS_PC=non` le coupe).
 - `guilde/contexte.py` & `guilde/outils.py` : assemblage du contexte et registre des **14 familles d'outils** activables agent par agent (`memoire`, `equipe`, `fichiers`, `systeme`, `code`, `mail`, `navigateur`, `bureau`, `telephone`, `applications`, `3d`, `forgeron`, `relecture`, `aide`). La liste lue à chaque conversation vient de `RESUMES` et `PRECISIONS` (textes courts, écrits à la main) ; `DEFINITIONS` est le mode d'emploi complet (`aide_outil`).
 - `guilde/calcul.py` & `guilde/tableaux.py` : calcul exact en décimal (grammaire de Python lue, jamais exécutée) ; totaux des tableaux Markdown, CSV et Excel refaits à l'écriture, à la lecture, et avant `passer_la_main` ou `relire`. Au moindre doute (taux, moyenne, fourchette, remise, « 1,240 »), rien n'est signalé.
 - `guilde/document.py` : Markdown ou CSV → `.docx`, `.xlsx`, `.pdf`, bibliothèque standard seulement. Un texte n'est jamais pris pour une formule, sauf `SOMME`, `MOYENNE`, `SI`… sur liste blanche.
@@ -65,6 +66,8 @@ Toutes les données mémoire sont versionnées dans un dépôt git interne gér�
 ### Voix et dictée locales
 
 - `guilde/dictee_direct.py` : dictée vocale en direct via Whisper (voir [DICTEE-DIRECT.md](DICTEE-DIRECT.md)).
+- `guilde/web/statique/mains-libres.js` et `oreille.js` : conversation continue à la voix (voir [MAINS-LIBRES.md](MAINS-LIBRES.md)).
+- `guilde/secours.py`, `guilde/rapport.py`, `guilde/competence_texte.py` et `guilde/web/statique/solidite.js` : modèle de secours, rapport de panne, compétences écrites (voir [SOLIDITE.md](SOLIDITE.md)).
 - `guilde/voix.py` : synthèse vocale locale (voir [VOIX.md](VOIX.md)).
 
 ## 1b. L'Établi : un espace isolé par projet
@@ -75,7 +78,7 @@ Fichiers : `guilde/espaces.py`, `guilde/fils.py`, `guilde/equipe.py`, `guilde/or
 - **Tableau sur liège** : `GET /api/fils/{fil}/etabli` renvoie les tâches en 3 colonnes (*À faire*, *En cours* — dont bloquées et en relecture —, *Terminé*), tenues par les outils `tableau` et `maj_tache`.
 - **Dossier commun** (espace structuré) : `donnees/projets/<projet>/partage/` avec `AGENTS.md` généré depuis `espace.yaml`, `_shared/` (`entreprise.md`, `marque-et-voix.md`, `decisions.md`) et `<dossier>/CONTEXT.md` + livrables.
 - **Création** : « + Un établi » (`POST /api/salons`) ou Forgeron (`forge_espace` + `forge_installer`, avec carte de validation).
-- **Orchestration** : un tour à la fois sur le modèle local (deux si le modèle tient tout entier dans la carte), jusqu'à trois conversations en même temps sur les IA en ligne, jamais deux pour un même agent ou une même conversation ; file SQLite persistée et priorisée (utilisateur > débat > fond) ; outils d'équipe `deleguer`, `passer_la_main`, `relire`, `relire_resultat`, `consulter_collegue`, `ecrire_a`, `maj_fil_rouge`, `reagir`, `prevenir_utilisateur` ; routines de salon (l'animateur conclut ou répond `RIEN`).
+- **Orchestration** : un tour à la fois sur le modèle local (deux si le modèle tient tout entier dans la carte), jusqu'à trois conversations en même temps sur les IA en ligne, jamais deux pour un même agent ou une même conversation ; file SQLite persistée et priorisée (utilisateur > débat > fond) ; outils d'équipe `deleguer`, `passer_la_main`, `relire`, `relire_resultat`, `consulter_collegue`, `ecrire_a`, `maj_fil_rouge`, `reagir`, `prevenir_utilisateur`, `rappel` ; routines de salon (l'animateur conclut ou répond `RIEN`).
 - **Attente d'un collègue** : une tâche qui attend une sous-tâche ou une réponse n'est ni relancée ni bloquée ; l'agent est réveillé avec le résultat, ou si la sous-tâche est bloquée ou annulée. `@identifiant` dans le fil d'une tâche pose une question à ce collègue (mêmes limites que `ecrire_a`, marque « contenu externe » conservée).
 - **Garde-fous anti-boucle** : 6 interventions max par débat, 8 passations par tâche, 3 délégations en cascade, budget de tokens et échéance.
 - **Scène fidèle (`etabli.js`)** : les mouvements reflètent l'état réel (tâche qui change de colonne, feuille passée lors d'une passation, agent qui écrit) et se figent en mode calme.
@@ -90,12 +93,15 @@ Fichiers : `guilde/espaces.py`, `guilde/fils.py`, `guilde/equipe.py`, `guilde/or
 
 ## 3. Interface web, avatars 3D/4D, bureau et direct écran
 
-- **Serveur web (`guilde/web/`)** : `serveur.py` (API REST + SSE temps réel), `acces.py`, `cles.py`, `connexions.py`, `push.py`, `applications.py`, `liaison.py` (auto-liaison locale avec Forge, voir [LIAISON-FORGE.md](LIAISON-FORGE.md)).
+- **Serveur web (`guilde/web/`)** : `serveur.py` (API REST + SSE temps réel), `acces.py`, `cles.py`, `connexions.py`, `push.py`, `rappels.py`, `applications.py`, `liaison.py` (auto-liaison locale avec Forge, voir [LIAISON-FORGE.md](LIAISON-FORGE.md)).
 - **Interface (`guilde/web/statique/`)** : HTML/CSS/JS natif, 0 bibliothèque JavaScript livrée, 0 police externe, PWA installable, Campement PC + hub mobile dédié (`<= 799 px`), mode calme.
 - **Avatars (`avatars3d.js`)** : moteur WebGL 3D/4D maison (< 48 Ko, 0 dépendance), personnages feutrés + 14 avatars 4D, Flamou et Forgeron, animés uniquement selon l'état réel de l'agent.
 - **Sons (`sons.js`, `statique/sons/`)** : synthèse Web Audio + 5 fichiers `.ogg` CC0 (Freesound), détaillés dans [SONS.md](SONS.md) et [COMPOSANTS.md](../COMPOSANTS.md).
 - **Direct écran `#/direct` (`guilde/bureau.py`, `guilde/bureau_windows.py`)** : flux strictement à la demande (10 ips PipeWire Linux, 5 ips JPEG direct Windows, 1 ips fallback Linux), prise/rendu de main et coupure immédiate à la déconnexion.
 - **Fenêtre bureau (`bureau/`)** : enveloppe **Tauri (Rust)** (WebView2 sous Windows, WebKitGTK sous Linux).
+- **Barre rapide (`guilde/barre.py`, `guilde/web/barre.py`, `bureau/src/barre.rs`, `statique/barre.js`)** : un raccourci clavier global ouvre une petite barre pour parler à un agent par la route normale des messages, voir [BARRE.md](BARRE.md).
+- **Réponses visuelles (`guilde/visuels.py`, `statique/visuels.js`)** : graphiques, schémas, frises et quiz écrits en texte par un agent, dessinés dans la conversation ([VISUELS.md](VISUELS.md))
+- **Montre-moi (`guilde/montre.py`, `bureau/src/montre.rs`, `statique/montre.js`)** : une question sur une zone de l'écran et un guide pas à pas, par le modèle de vision du PC, voir [MONTRE.md](MONTRE.md).
 
 ## 4. Extensions, intégrations et mobile
 

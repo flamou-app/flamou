@@ -82,6 +82,15 @@ function selecteurAgent(id) {
   return '[data-agent="' + CSS.escape(id) + '"]';
 }
 
+/** La fenêtre transparente était cachée : sa vraie place (sous la barre du haut) n'est connue qu'une fois affichée. On décale alors ce qui est dessiné. */
+export function recalerSurEcran(noeud, sx, sy) {
+  const caler = () => {
+    const dx = sx - (window.screenX || 0), dy = sy - (window.screenY || 0);
+    for (const n of noeud.children) { n.style.marginLeft = dx + "px"; n.style.marginTop = dy + "px"; }
+  };
+  for (const ms of [60, 200, 600, 1500]) setTimeout(caler, ms);
+}
+
 export function controlePC({ E, esc, calme, relief = () => null, surVisibilite = null, modeOverlay = false }) {
   const actifs = new Map();
   const absents = new Set();        // agents partis de leur place (marche aller, travail PC ou marche retour)
@@ -488,11 +497,15 @@ export function controlePC({ E, esc, calme, relief = () => null, surVisibilite =
 
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 720;
-    const l = Math.max(20, Math.round(Number(ev.largeur) || 44));
-    const h = Math.max(20, Math.round(Number(ev.hauteur) || 36));
-    let x = Math.round(Number(ev.x) || 0);
-    let y = Math.round(Number(ev.y) || 0);
-    if (!modeOverlay) {
+    const r = modeOverlay && ev.repere === "ecran" ? window.devicePixelRatio || 1 : 1;       // écran agrandi à 150 % : pixels de l'écran → de la page
+    const l = Math.max(20, Math.round((Number(ev.largeur) || 44) / r));
+    const h = Math.max(20, Math.round((Number(ev.hauteur) || 36) / r));
+    let x = Math.round((Number(ev.x) || 0) / r);
+    let y = Math.round((Number(ev.y) || 0) / r);
+    if (modeOverlay) {       // position donnée dans l'écran ; la fenêtre commence sous la barre du haut
+      x -= Math.round(window.screenX || 0);
+      y -= Math.round(window.screenY || 0);
+    } else {
       x = Math.max(8, Math.min(x, Math.max(8, vw - l - 8)));
       y = Math.max(8, Math.min(y, Math.max(8, vh - h - 8)));
     }
@@ -522,7 +535,9 @@ export function controlePC({ E, esc, calme, relief = () => null, surVisibilite =
       : "";
     noeudGuide.innerHTML = cadre + bulle;
 
+    const sx = window.screenX || 0, sy = window.screenY || 0;
     signalerVisibilite();
+    if (modeOverlay) recalerSurEcran(noeudGuide, sx, sy);
     const duree = Math.max(1200, Math.min(Number(ev.duree_ms) || DUREE_GUIDE_DEFAUT_MS, 30000));
     chronoGuide = setTimeout(() => retirerGuide(false), duree);
   }

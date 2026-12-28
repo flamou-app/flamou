@@ -1,0 +1,59 @@
+# Les annonces de la page « Nouveautés » (Profil › Nouveautés), la plus récente en premier.
+# Elles partent avec la mise à jour : une carte invite à les lire à l'ouverture suivante. Mode d'emploi : docs/NOUVEAUTES.md.
+#
+# - id: mon-annonce            unique, en minuscules ; ne le change plus une fois publié, sinon l'annonce redevient « non lue »
+#   date: 2026-12-27
+#   genre: nouveaute           ou astuce
+#   titre: {fr: "…", en: "…"}
+#   texte: {fr: "…", en: "…"}  une ligne vide sépare deux paragraphes
+#   touches: Ctrl+Alt+F        facultatif : un raccourci à montrer
+#   lien: "#/rappels"          facultatif : une page de Flamou (#/…) ou un site (https://…)
+#   bouton: {fr: "…", en: "…"} le texte du lien
+
+- id: barre-rapide
+  date: 2026-12-27
+  genre: nouveaute
+  titre: {fr: "Appelle Flamou de partout", en: "Call Flamou from anywhere"}
+  texte:
+    fr: "Une petite barre s'ouvre par-dessus tes applications : écris ou dicte ta demande, choisis l'agent avec @, et lis la réponse sur place. Il faut l'application de bureau."
+    en: "A small bar opens over your apps: type or dictate your request, pick the agent with @, and read the answer right there. Needs the desktop app."
+  touches: Ctrl+Alt+F
+  lien: "#/plus/profil"
+  bouton: {fr: "Régler le raccourci", en: "Set the shortcut"}
+
+- id: montre-moi
+  date: 2026-12-27
+  genre: nouveaute
+  titre: {fr: "Montre-moi : une question sur ton écran", en: "Show me: ask about your screen"}
+  texte:
+    fr: "Entoure une zone de l'écran et pose ta question : l'avatar te répond dans sa bulle, en bas à droite, pendant que tu continues. Ou demande un guide : Flamou entoure le prochain bouton et attend ton geste. Il ne clique jamais à ta place. À activer dans Profil › Préférences."
+    en: "Circle part of the screen and ask your question: the avatar answers in its bubble, bottom right, while you carry on. Or ask for a guide: Flamou circles the next button and waits for you. It never clicks for you. Turn it on in Profile › Preferences."
+  touches: Ctrl+Alt+M
+  lien: "#/plus/profil"
+  bouton: {fr: "L'activer", en: "Turn it on"}
+
+- id: rappels
+  date: 2026-12-27
+  genre: nouveaute
+  titre: {fr: "Des rappels sur ton PC et ton téléphone", en: "Reminders on your PC and phone"}
+  texte:
+    fr: "Dis « rappelle-moi à 15 h d'appeler le garage » à un agent, ou écris-le dans la page Rappels. Un rappel peut aussi confier un travail à un agent à l'heure dite."
+    en: "Tell an agent “remind me at 3 pm to call the garage”, or write it on the Reminders page. A reminder can also hand a job to an agent at the set time."
+  lien: "#/rappels"
+  bouton: {fr: "Créer un rappel", en: "Create a reminder"}
+
+- id: mains-libres
+  date: 2026-12-27
+  genre: nouveaute
+  titre: {fr: "Parler sans les mains", en: "Talk hands-free"}
+  texte:
+    fr: "Dans une conversation, clique sur les barres de son à côté du micro. L'agent te répond à voix haute, puis t'écoute à nouveau. Parle pour le couper, dis « au revoir » pour finir."
+    en: "In a conversation, click the sound bars next to the microphone. The agent answers out loud, then listens again. Speak to interrupt it, say “goodbye” to finish."
+
+- id: reponses-visuelles
+  date: 2026-12-27
+  genre: astuce
+  titre: {fr: "Demande un dessin ou un quiz", en: "Ask for a drawing or a quiz"}
+  texte:
+    fr: "Essaie « Fais-moi un quiz de 5 questions sur les volcans » ou « Montre-moi la répartition de mes dépenses ». Les agents dessinent aussi des schémas et des frises."
+    en: "Try “Quiz me with 5 questions about volcanoes” or “Show me how my spending is split”. Agents also draw diagrams and timelines."

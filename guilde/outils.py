@@ -14,6 +14,9 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
+
+import httpx
 
 from .produit import PRODUIT
 from .base import Base
@@ -24,7 +27,7 @@ from .fils import Fil, Fils
 from .marques import BALISE, Marques
 from .memoire import TYPES, Souvenirs, requete_fts
 from .memoire.lecons import Lecons
-from . import reglages_chat
+from . import profils, reglages_chat
 from .reglages import Reglages
 import sys
 from . import bac, calcul, document, pc_outils, sensibles, systeme, tableaux
@@ -160,6 +163,19 @@ DEFINITIONS = [
        "Écris de toi-même à l'utilisateur (avancement important, question, décision à prendre) : le message arrive dans "
        "ta conversation privée avec lui, avec une notification. Seulement si c'est utile : il ne veut pas de bruit.",
        {"message": _TEXTE}, ["message"]),
+    _f("rappel",
+       "Les rappels de l'utilisateur (« rappelle-moi à 15 h d'appeler le garage »). action=creer (texte, quand), lister, "
+       "modifier, reporter (sans id : celui qui vient de sonner), terminer, supprimer. quand : ses mots tels quels « à 15 h », "
+       "« demain matin », « lundi 9h30 », « dans 10 minutes » : Flamou calcule la date, pas toi. Redis-lui toujours l'heure "
+       "rendue. Résultat « a_preciser » : rien n'est enregistré, pose-lui la question. agent : seulement s'il demande qu'un "
+       "agent fasse un travail à cette heure ; sinon il est simplement prévenu.",
+       {"action": {"type": "string", "enum": ["creer", "lister", "modifier", "reporter", "terminer", "supprimer"]},
+        "texte": {"type": "string", "description": "ce qu'il faut rappeler, court (« appeler le garage »)"},
+        "quand": {"type": "string", "description": "le moment, avec les mots de l'utilisateur ; reporter : « 10 min », « 1 h », « demain »"},
+        "repete": {"type": "string", "description": "facultatif : chaque jour, en semaine, chaque lundi, chaque mois… ; non pour arrêter"},
+        "agent": {"type": "string", "description": "facultatif : identifiant de l'agent à qui confier le travail à l'heure dite"},
+        "id": {"type": "string", "description": "numéro du rappel (R-3)"}},
+       ["action"]),
     _f("ecrire_a",
        "Pose une question privée à un autre agent. Sa réponse arrivera dans ce fil.",
        {"agent": _TEXTE, "message": _TEXTE}, ["agent", "message"]),
@@ -430,8 +446,8 @@ DEFINITIONS = [
        {"onglet": {"type": "integer"}, "url": _TEXTE}, ["onglet", "url"]),
     _f("nav_voir", "Seulement si le texte ne suffit pas (image, schéma) : fait décrire l'écran de l'onglet par un "
        "petit modèle de vision.", {"onglet": {"type": "integer"}, "question": _TEXTE}, ["onglet", "question"]),
-    _f("competences", "Compétences que l'utilisateur a montrées dans Chrome (manipulations à refaire).", {}, []),
-    _f("competence_lire", "Les étapes d'une compétence, à refaire avec les outils nav_.", {"nom": _TEXTE}, ["nom"]),
+    _f("competences", "Compétences de l'utilisateur : manipulations montrées dans Chrome, méthodes écrites.", {}, []),
+    _f("competence_lire", "Le contenu d'une compétence : étapes à refaire avec les outils nav_, ou méthode à suivre.", {"nom": _TEXTE}, ["nom"]),
     _f("nav_fermer", "Ferme un onglet ouvert par toi.", {"onglet": {"type": "integer"}}, ["onglet"]),
     _f("piece_lire", "La suite d'une pièce jointe envoyée par l'utilisateur (PDF, texte, description d'une photo), "
        "8000 caractères à partir de debut.", {"id": _TEXTE, "debut": {"type": "integer"}}, ["id"]),
@@ -555,6 +571,8 @@ RESUMES = {
     "maj_tache": "Dans une tâche à toi : note un avancement, ou signale un blocage.",
     "reagir": "Pose (ou retire) un emoji de réaction sous un message reçu.",
     "prevenir_utilisateur": "Écris de toi-même à l'utilisateur depuis un autre fil (notification) ; seulement si c'est utile.",
+    "rappel": "Rappels de l'utilisateur (« rappelle-moi à 15 h de… ») : creer, lister, modifier, reporter, terminer, supprimer. Redis "
+              "toujours l'heure rendue ; « a_preciser » : rien n'est enregistré, demande-lui.",
     "ecrire_a": "Pose une question privée à un autre agent ; sa réponse arrivera dans ce fil.",
     "demander_outil": "Demande à l'utilisateur un outil que tu n'as pas ; accordé, il arrive à ton prochain tour.",
     "aide_outil": "Mode d'emploi complet d'un outil ; sans nom : les outils que tu peux demander.",
@@ -602,8 +620,8 @@ RESUMES = {
     "nav_defiler": "Fait défiler un onglet et renvoie ce qui est apparu.",
     "nav_aller": "Dans un de tes onglets : va à une adresse, ou « retour ».",
     "nav_voir": "Fait décrire l'écran d'un onglet par un modèle de vision (si le texte ne suffit pas).",
-    "competences": "Compétences que l'utilisateur a montrées dans Chrome (manipulations à refaire).",
-    "competence_lire": "Les étapes d'une compétence, à refaire avec les outils nav_.",
+    "competences": "Compétences de l'utilisateur : manipulations montrées dans Chrome, méthodes écrites.",
+    "competence_lire": "Le contenu d'une compétence : étapes à refaire avec les outils nav_, ou méthode à suivre.",
     "nav_fermer": "Ferme un de tes onglets.",
     "piece_lire": "La suite d'une pièce jointe de l'utilisateur, à partir de debut.",
     "relire_resultat": f"Rend en entier un ancien résultat raccourci par {PRODUIT} (ref donnée dans le passage raccourci).",
@@ -640,6 +658,8 @@ PRECISIONS: dict[str, dict[str, str]] = {
                  "apres": "tâches à attendre : T-12 ou titre"},
     "passer_la_main": {"bilan": "méthode à retenir, ou rien", "prochain": "demandeur si c'est fini, ou un agent", "fait": "", "fichiers": "", "problemes": "encore ouverts"},
     "reagir": {"emoji": "", "terminer": "clôt le tour sans texte", "message": "numéro (le dernier sinon)", "retirer": "enlever ta réaction"},
+    "rappel": {"texte": "ce qu'il faut rappeler", "quand": "ses mots : à 15 h, demain, dans 10 min", "repete": "chaque jour, chaque lundi…",
+               "agent": "pour lui confier un travail alors", "id": "R-3"},
     "demander_outil": {"nom": "", "pourquoi": "en une phrase"},
     "aide_outil": {"nom": "", "recherche": "mots-clés"},
     "outils_externes": {"recherche": "mots-clés"},
@@ -710,8 +730,8 @@ FAMILLES: dict[str, list[str]] = {
                 "chercher_conversations", "maj_fil_rouge", "proposer_lecon", "proposer_identite", "carnet",
                 "ecrire_compactage"],
     "equipe": ["annuaire", "consulter_collegue", "tableau", "deleguer", "passer_la_main", "maj_tache",
-               "prevenir_utilisateur", "reagir", "ecrire_a", "piece_lire", "relire_resultat"],
-    "aide": ["demander_outil", "aide_outil"],
+               "prevenir_utilisateur", "rappel", "reagir", "ecrire_a", "piece_lire", "relire_resultat"],
+    "aide": ["demander_outil", "aide_outil", "competences", "competence_lire"],
     "relecture": ["relire"],
     "fichiers": ["lister_fichiers", "lire_fichier", "ecrire_fichier", "supprimer_fichier", "calculer", "creer_document", "remplir_pdf",
                  "transcrire", "lire_image"],
@@ -722,8 +742,7 @@ FAMILLES: dict[str, list[str]] = {
              "projet_sujet", "projet_commit", "projet_pr", "demander_claude"],
     "mail": ["mail_chercher", "mail_lire", "mail_trier", "mail_brouillon", "mail_envoyer", "mail_corbeille"],
     "navigateur": ["web_chercher", "web_lire", "nav_onglets", "nav_ouvrir", "nav_lire", "nav_cliquer", "nav_ecrire",
-                   "nav_envoyer_message", "nav_choisir", "nav_defiler", "nav_aller", "nav_voir", "competences",
-                   "competence_lire", "nav_fermer"],
+                   "nav_envoyer_message", "nav_choisir", "nav_defiler", "nav_aller", "nav_voir", "nav_fermer"],
     "forgeron": ["forge_lire", "forge_brouillon", "forge_tester", "forge_comparer", "forge_installer", "forge_espace"],
     "systeme": ["terminal", "pc_chercher", "pc_lister", "pc_deplacer", "pc_lire", "pc_ecrire", "pc_presse_papiers", "ouvrir_sur_pc"],
     "bureau": ["bureau_lire", "bureau_voir", "bureau_agir", "bureau_guider"],
@@ -760,8 +779,7 @@ EFFET_EXTERNE: set[str] = {"mail_envoyer", "mail_corbeille", "nav_cliquer", "nav
 # étiquetés comme tels, et les règles « toujours autoriser » ne s'appliquent plus.
 CHROME_GARDE = 1800.0        # secondes pendant lesquelles Chrome fermé garde ses outils dans la liste
 OUTILS_CHROME = frozenset({"nav_onglets", "nav_ouvrir", "nav_lire", "nav_cliquer", "nav_ecrire",
-                           "nav_envoyer_message", "nav_choisir", "nav_defiler", "nav_aller", "nav_voir",
-                           "competences", "competence_lire", "nav_fermer"})
+                           "nav_envoyer_message", "nav_choisir", "nav_defiler", "nav_aller", "nav_voir", "nav_fermer"})
 CONTENU_EXTERNE: set[str] = {"mail_chercher", "mail_lire", "web_chercher", "web_lire", "nav_onglets", "nav_ouvrir",
                               "nav_lire", "nav_cliquer", "nav_ecrire", "nav_choisir", "nav_defiler", "nav_aller",
                               "nav_voir", "nav_envoyer_message", "piece_lire"}
@@ -775,7 +793,13 @@ CONTENU_EXTERNE: set[str] = {"mail_chercher", "mail_lire", "web_chercher", "web_
 RARES = frozenset({"marquer_perime", "oublier_souvenir", "proposer_lecon", "consulter_collegue",
                    "competences", "competence_lire", "nav_fermer", "remplir_pdf", "transcrire", "lire_image"})
 JOURS_POUR_RANGER = 30
-JAMAIS_RANGES = frozenset({"utiliser_outil", "outils_externes", "aide_outil"})
+JAMAIS_RANGES = frozenset({"utiliser_outil", "outils_externes", "aide_outil", "rappel"})
+# Profil « petit modèle » (profils.petit) : seuls le socle et les familles du métier restent dans la liste ; tout le reste
+# est rangé (permis, lancé par utiliser_outil ou par son nom), et le socle ne garde que les règles des outils montrés.
+# Le métier : « metier: » dans la carte, sinon ses familles hors mémoire, équipe, aide et dossier partagé, dans cet
+# ordre, deux au plus (le dossier partagé s'il n'a rien d'autre).
+ORDRE_METIER = ("forgeron", "relecture", "applications", "3d", "code", "systeme", "navigateur", "mail", "bureau", "telephone")
+METIER_MAX = 2
 
 TAILLE_MAX_FICHIER = 200_000
 # Le téléphone ne se donne pas comme une famille : l'agent le demande pour une mission (demander_outil, déjà dans le socle :
@@ -851,9 +875,40 @@ class Outils:
         self.forge = None         # forge_outil.ForgeOutil : atelier 3D Forge (détection + installation légère)
         self.installations = None  # installation.Installations : outils à installer à la demande (accord de l'utilisateur)
         self.pieces = None
+        self.montre = None                 # retrouver un bouton sur l'image de l'écran (web/serveur.py)
         self.extra: dict = {}   # outils ajoutés (tests, phases suivantes)
         self.marques = Marques(base)
         self._noms = {d["function"]["name"] for d in DEFINITIONS}
+        self.modele_local: Callable[[], tuple[str | None, int | None]] = lambda: (None, None)   # fichier, contexte
+
+    def petit(self) -> bool:
+        """Profil « petit modèle » : réglé dans reglages.yaml (petit_modele), ou d'après le modèle local en service."""
+        choix = self.reglages.petit_modele()
+        if choix != "auto":
+            return choix == "oui"
+        try:
+            return profils.petit(*self.modele_local())
+        except Exception:  # noqa: BLE001 — un modèle illisible : la liste complète, comme avant
+            return False
+
+    def metier(self, agent: str) -> list[str]:
+        """Les familles d'outils de son métier (profil « petit modèle »)."""
+        carte = self._carte(agent)
+        voulu = carte.get("metier")
+        if isinstance(voulu, str):
+            voulu = [voulu]
+        if isinstance(voulu, list) and (choisies := [f for f in voulu if f in FAMILLES]):
+            return choisies
+        siennes = self.familles(agent, carte)
+        return [f for f in ORDRE_METIER if f in siennes][:METIER_MAX] or [f for f in ("fichiers",) if f in siennes]
+
+    def _petits_ranges(self, agent: str, noms: list[str]) -> set[str]:
+        """Profil « petit modèle » : ce qui sort de sa liste en plus des rangés habituels."""
+        metier = set(self.metier(agent))
+        garder = SOCLE | JAMAIS_RANGES | set(FAMILLES["aide"])
+        if metier & {"applications", "3d"} and self.mcp is not None:
+            garder |= set(self.mcp.natifs(agent))                      # ses outils directs d'applications : son métier
+        return {n for n in noms if n not in garder and FAMILLE_DE.get(n) not in metier}
 
     def definitions(self) -> list[dict]:
         return DEFINITIONS + [d for d, _ in self.extra.values()]
@@ -908,7 +963,11 @@ class Outils:
         inactifs = self._outils_inactifs(agent)
         noms = self.noms_outils(agent)
         natifs = set(self.mcp.natifs(agent, tous=True)) if self.mcp is not None else set()
-        return {"outils": set(noms), "ranges": sorted(self.ranges(agent) - inactifs),
+        ranges = self.ranges(agent) - inactifs
+        court = self.petit()             # règles raccourcies : seulement celles des outils montrés
+        if court:
+            noms = [n for n in noms if n not in ranges and n not in inactifs] + ["utiliser_outil"] * bool(ranges)
+        return {"outils": set(noms), "ranges": sorted(ranges), **({"court": True} if court else {}),
                 "natifs": [n for n in noms if n in natifs],
                 "accord": [n for n in sorted(ENGAGEANTS) if n in noms and not self.libre(agent, n)]}
 
@@ -921,8 +980,9 @@ class Outils:
             self.base.ecrire_etat(cle, liste)
         _, ajoutes = self.choix(agent)
         accordes = set(self.accordes(agent)) if fil else set()
-        noms = set(self.noms_outils(agent, fil))
-        return {n for n in liste if n in noms and n not in SOCLE and n not in ajoutes and n not in accordes}
+        noms = self.noms_outils(agent, fil)
+        tous = set(liste) | (self._petits_ranges(agent, noms) if self.petit() else set())
+        return {n for n in tous if n in set(noms) and n not in SOCLE and n not in ajoutes and n not in accordes}
 
     def calculer_ranges(self, agent: str) -> list[str]:
         from .fiches import charger_agent
@@ -994,8 +1054,8 @@ class Outils:
                      if self._est_serveur_3d(srv) or n.startswith("forge3d_")]
         retires, ajoutes = self.choix(agent)
         noms = [n for n in noms if n in SOCLE or n not in retires]          # le socle ne se retire jamais
-        if fil and self.reglages.bac(agent).internet and reglages_chat.actifs(self.base, self.fils, fil)["recherche_en_ligne"]:
-            noms += [w for w in ("web_chercher", "web_lire") if w not in noms]      # « Recherche en ligne » de cette conversation
+        if fil and self.reglages.bac(agent).internet and reglages_chat.web_ouvert(self.base, self.fils, fil):
+            noms += [w for w in ("web_chercher", "web_lire") if w not in noms]      # « Recherche en ligne », ou recherche demandée ici
         if ajoutes:
             catalogue = self.catalogue(agent)
             noms += [n for n in ajoutes if n in catalogue and n not in noms]
@@ -1180,6 +1240,9 @@ class Outils:
                         or (nom == "projet_ajouter" and self._depot_de_ce_pc(args, ctx.agent.id))
                         # Oublier un souvenir : refusé dans le tour qui lit le contenu externe, à confirmer ensuite.
                         or (nom == "oublier_souvenir" and ctx.externe and not ctx.entre)
+                        or (nom == "rappel" and args.get("action") in ("modifier", "supprimer") and ctx.externe and not ctx.entre)
+                        # Un mail ou une page ne programme pas seul le travail d'un agent, qui repartirait peut-être chaque jour.
+                        or (nom == "rappel" and args.get("action") == "creer" and bool(args.get("agent")) and ctx.externe)
                         # Outil 3D local Dust 9B : demande une validation d'installation unique tant qu'il n'est pas activé.
                         or (nom == "modeler_3d_local" and self.modele_3d is not None and not self.modele_3d.est_active()))
             details = (self.navigateur.details_clic(args.get("onglet"), args.get("ref"))
@@ -1220,6 +1283,10 @@ class Outils:
                 raise ValueError(f"outil inconnu : {nom}")
         except (ValueError, KeyError, TypeError, OSError) as e:
             res = {"erreur": str(e)}
+        except (httpx.HTTPError, httpx.InvalidURL) as e:      # site en panne, certificat invalide : l'agent le sait et cherche ailleurs
+            res = {"erreur": f"connexion impossible : {str(e) or type(e).__name__}"[:300]}
+            if nom.startswith("web_"):
+                res["conseil"] = "Ce site ne répond pas correctement : essaie une autre source."
         if (isinstance(res, dict) and res.get("erreur") and not refus and "aide" not in res
                 and "est fermé" not in str(res.get("erreur"))):
             if aide := self._aide_sur_erreur(appele, nom, arguments, ctx):
@@ -1297,6 +1364,11 @@ class Outils:
                     + (f" : « {t[:200]} »" if t else ""))[:300]
         if nom == "bureau_agir" and self.bureau is not None:
             return (self.bureau.decrire(args) + " — " + self.bureau.avis(args)[1])[:300]
+        if nom == "rappel" and args.get("action") == "creer":
+            return (f"programmer un travail pour {args.get('agent')} : « {str(args.get('texte'))[:150]} », {args.get('quand')}"
+                    + (f", {args['repete']}" if args.get("repete") else ""))[:300]
+        if nom == "rappel":
+            return f"{'supprimer' if args.get('action') == 'supprimer' else 'modifier'} le rappel {args.get('id')}"[:300]
         if nom == "supprimer_fichier":
             return f"supprimer le fichier « {args.get('chemin', '?')} » du dossier partagé"
         if nom == "oublier_souvenir":
@@ -2269,6 +2341,57 @@ class Outils:
         self.routines.prevenir(ctx.agent.id, texte, origine=ctx.fil.nom, externe=ctx.externe)
         return {"ok": True, "info": "L'utilisateur est prévenu."}
 
+    def _rappel(self, a, ctx):
+        from .heures import HeureAmbigue
+        if self.routines is None:
+            raise ValueError("indisponible")
+        rp, action, ident = self.routines.rappels, str(a.get("action") or ""), a.get("id") or None
+        dit = lambda k: str(a[k]) if a.get(k) not in (None, "") else None
+        if ctx.entre and action not in ("creer", "lister"):
+            raise ValueError("refusé : ce tour contient du contenu externe, qui ne touche pas aux rappels déjà là. Demande à "
+                             "l'utilisateur de le redire, ou de le faire dans sa page Rappels")
+        if action == "lister":
+            lignes = [{"id": f"R-{r['id']}", "texte": r["texte"], "quand": rp.dire(r["instant"]), "etat": e,
+                       **({"repete": r["repetition"]} if r["repetition"] else {}), **({"agent": r["agent"]} if r["agent"] else {})}
+                      for e, etat in (("a sonné, pas encore fait", "sonne"), ("à venir", "prevu")) for r in rp.lister(etat)
+                      if not r["externe"]]
+            dehors = [f"R-{r['id']} ({rp.dire(r['instant'])}) : {r['texte']}" for etat in ("sonne", "prevu") for r in rp.lister(etat) if r["externe"]]
+            return {"rappels": lignes, **({"venus_d_un_contenu_externe": externe("rappel", "\n".join(dehors))} if dehors else {})}
+        try:
+            if action == "creer":
+                agent = dit("agent") or ""
+                if agent and ctx.fil.type not in ("prive", "salon"):
+                    # Sinon une tâche pourrait se reprogrammer elle-même sans fin.
+                    raise ValueError("un travail se programme seulement dans une conversation avec l'utilisateur")
+                r, m = rp.creer(a.get("texte"), a.get("quand"), dit("repete") or "", agent, par=ctx.agent.id, fil=ctx.fil.id, externe=ctx.externe)
+            elif action == "modifier":
+                if ident is None:
+                    raise ValueError("donne le numéro du rappel (action=lister)")
+                agent = dit("agent")
+                if agent and ctx.fil.type not in ("prive", "salon"):
+                    raise ValueError("un travail se programme seulement dans une conversation avec l'utilisateur")
+                r, m = rp.modifier(ident, dit("texte"), dit("quand"), dit("repete"), agent, externe=ctx.externe)
+            elif action == "reporter":
+                r, m = rp.reporter(ident, dit("quand") or "10 min")
+            elif action == "terminer":
+                r = rp.terminer(ident)
+                return {"ok": True, "rappel": f"R-{r['id']}", "termine": r["texte"]}
+            elif action == "supprimer":
+                if ident is None:
+                    raise ValueError("donne le numéro du rappel (action=lister)")
+                r = rp.supprimer(ident)
+                return {"ok": True, "rappel": f"R-{r['id']}", "supprime": r["texte"]}
+            else:
+                raise ValueError("action : creer, lister, modifier, reporter, terminer ou supprimer")
+        except HeureAmbigue as e:
+            return {"a_preciser": rp.choix(e), "info": "RIEN N'EST ENREGISTRÉ : demande à l'utilisateur lequel des deux, puis rappelle "
+                    "cet outil avec le « quand » choisi."}
+        return {"ok": True, "rappel": f"R-{r['id']}", "texte": r["texte"], "quand": rp.dire(r["instant"]), "attente": rp.attente(r["instant"]),
+                **({"repete": r["repetition"]} if r["repetition"] else {}),
+                **({"agent": r["agent"], "info_agent": "le travail partira en tâche à cette heure ; une action sensible attendra quand "
+                    "même l'accord de l'utilisateur"} if r["agent"] else {}),
+                **({"note": n} if m and (n := rp.notes(m)) else {}), "a_dire": "Redis à l'utilisateur le jour et l'heure ci-dessus."}
+
     # --- mail -----------------------------------------------------------------------------
 
     def _boite(self, a, ctx):
@@ -2599,13 +2722,17 @@ class Outils:
             if r.get("nouveaux_elements"):
                 r["nouveaux_elements"] = externe("application", r["nouveaux_elements"])
             return r
+        try:
+            ou = self._bureau().situer(a)                       # avant d'agir : après, l'élément peut avoir disparu
+        except Exception:  # noqa: BLE001 — une position introuvable ne doit pas empêcher ni faire échouer l'action
+            ou = None
         r = self._bureau().agir(a, mode)
         if r.get("ok"):
             self._bureau().noter(ctx.agent.id)                 # pour « enregistrer » une suite d'actions réussie
         # Pour le compagnon à l'écran (Flamou Avatars) : qui agit, où (événement « bureau_cible » de la page).
         self.base.ecrire_etat("bureau:cible", {"agent": ctx.agent.id, "application": a.get("application"),
-                                               "action": a.get("action"), "cadre": self._bureau().cadre(a)
-                                               if a.get("application") != "ecran" else None,
+                                               "action": a.get("action"), "cadre": ou[0] if ou else None,
+                                               "repere": ou[1] if ou else None,
                                                "position": [a.get("x"), a.get("y")] if a.get("x") is not None else None,
                                                "mode": mode, "quand": time.time()})
         if r.get("nouveaux_elements"):
@@ -2618,6 +2745,7 @@ class Outils:
             a["element"],
             str(a.get("conseil") or ""),
             int(a.get("duree_ms") or 6000),
+            chercher=self.montre.trouver if self.montre is not None else None,
         )
 
     def _nav_cliquer(self, a, ctx):
@@ -2674,7 +2802,10 @@ class Outils:
         c = self.equipe.competences
         if c is None:
             raise ValueError("indisponible")
-        return {"etapes": c.texte(c.lire(str(a.get("nom", ""))))}
+        d = c.lire(str(a.get("nom", "")))
+        if d.get("consignes"):
+            self._recevoir(ctx, d["consignes"])         # écrite par un inconnu : les actions sensibles attendront l'accord
+        return {"etapes": c.texte(d)}
 
     def _piece_lire(self, a, ctx):
         if self.pieces is None:

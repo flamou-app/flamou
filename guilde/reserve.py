@@ -30,6 +30,11 @@ PLAFOND = 6 * 1000 ** 3          # octets au plus, tous états compris
 PART_DU_LIBRE = 0.25             # et jamais plus du quart de ce que le disque peut donner
 LIBRE_MINIMUM = 2 * 1000 ** 3    # en dessous, on n'écrit plus rien
 OUBLI_JOURS = 14
+# En nombre aussi : chaque état pèse 300 à 450 Mo (mesuré le 27 décembre : 17 états, 5,6 Go, dont 16 socles pour 9
+# agents). Un seul socle par agent (l'ancien ne resservira plus : sa fiche ou ses outils ont changé), et les
+# conversations les plus récentes seulement.
+MAX_ETATS = 12
+MAX_CONVERSATIONS = 4
 UTILE = 800                      # tokens lus au-delà du socle : en dessous, relire coûte moins que ranger
 REPONSE = 4000                   # place à laisser à la réponse
 
@@ -109,7 +114,7 @@ class Reserve:
                 self._essayes.discard(nom)
                 raise
             self.places[slot] = Place(cle, suite[:1], len(jetons), len(jetons), False, time.time())
-            self._garder(slot, nom, {"genre": "socle", "suite": suite[:1], "jetons": len(jetons)})
+            self._garder(slot, nom, {"genre": "socle", "suite": suite[:1], "jetons": len(jetons), "agent": cle.partition("|")[0]})
             return "socle lu"
         except ErreurModele:
             return "rien"
@@ -205,8 +210,14 @@ class Reserve:
         self._ecrire_index()
         return True
 
+    def deja_lu(self, slot: int, cle: str) -> int:
+        """Tokens que cette place contient déjà pour cette conversation (repris de la réserve) : une lecture d'avance
+        repart de là. Relire moins que ce qu'elle contient ferait tout relire à ce modèle en partie récurrent."""
+        p = self.places.get(slot)
+        return p.jetons if p is not None and p.cle == cle else 0
+
     def _garder(self, slot: int, nom: str, infos: dict) -> bool:
-        if not self._menage(self._lire_index().get(nom, {}).get("octets") or 400_000_000, sauf=nom):
+        if not self._menage(self._lire_index().get(nom, {}).get("octets") or 400_000_000, sauf=nom, genre=infos["genre"]):
             return False
         try:
             self.llm.garder(slot, nom)
@@ -222,11 +233,22 @@ class Reserve:
             return False
         self._lire_index()[nom] = {**infos, "octets": octets, "vu": time.time()}
         self._ecrire_index()
+        if infos["genre"] == "socle" and infos.get("agent"):
+            for vieux in [n for n, x in self._lire_index().items()
+                          if n != nom and x["genre"] == "socle" and x.get("agent") == infos["agent"]]:
+                self._retirer(vieux)         # son ancien socle : il ne resservira plus
         return True
 
-    def _menage(self, venir: int, sauf: str = "") -> bool:
+    def _menage(self, venir: int, sauf: str = "", genre: str = "") -> bool:
         """Fait de la place pour un nouvel état ; faux s'il n'y en a pas. Les socles partent en dernier."""
         index = self._lire_index()
+        # En nombre : les plus anciens partent (pour une conversation, d'abord les conversations).
+        autres = lambda g=None: sorted((n for n in index if n != sauf and (g is None or index[n]["genre"] == g)),
+                                       key=lambda n: index[n]["vu"])
+        while genre == "conversation" and len(autres("conversation")) >= MAX_CONVERSATIONS:
+            self._retirer(autres("conversation")[0])
+        while len(autres()) >= MAX_ETATS:
+            self._retirer(autres()[0])
         connus = set(index) | {INDEX, sauf}
         for f in self.dossier.glob("*.etat"):
             if f.name not in connus:

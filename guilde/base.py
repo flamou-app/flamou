@@ -120,6 +120,15 @@ CREATE TABLE IF NOT EXISTS routines_execs(
     id INTEGER PRIMARY KEY, nom TEXT NOT NULL, debut TEXT NOT NULL, fin TEXT NOT NULL,
     resultat TEXT NOT NULL, texte TEXT NOT NULL DEFAULT '', externe INTEGER NOT NULL DEFAULT 0);
 
+-- Rappels de l'utilisateur, une ligne par fois : prevu, sonne, termine (guilde/rappels.py)
+CREATE TABLE IF NOT EXISTS rappels(
+    id INTEGER PRIMARY KEY, texte TEXT NOT NULL, murale TEXT, instant INTEGER NOT NULL, etat TEXT NOT NULL DEFAULT 'prevu',
+    repetition TEXT NOT NULL DEFAULT '', serie INTEGER, agent TEXT NOT NULL DEFAULT '', par TEXT NOT NULL DEFAULT 'utilisateur',
+    fil TEXT NOT NULL DEFAULT '', externe INTEGER NOT NULL DEFAULT 0, reports INTEGER NOT NULL DEFAULT 0,
+    manque INTEGER NOT NULL DEFAULT 0, sonne_le TEXT, annonce_le TEXT, tache INTEGER, note TEXT NOT NULL DEFAULT '',
+    cree_le TEXT NOT NULL, maj_le TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS rappels_etat ON rappels(etat, instant);
+
 -- Recherche par le sens : vecteur de chaque souvenir (recalculable à tout moment)
 CREATE TABLE IF NOT EXISTS vecteurs(id TEXT PRIMARY KEY, modele TEXT NOT NULL, texte TEXT NOT NULL, v BLOB NOT NULL);
 

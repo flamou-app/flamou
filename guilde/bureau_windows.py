@@ -441,11 +441,23 @@ class BusUIA:
         raise OSError(f"bureau : NotSupported {interface}.{methode}")
 
 
-def capturer() -> bytes:
-    """Tout l'écran (tous les écrans) en PNG, par l'API Windows (Pillow, ImageGrab) : aucune autorisation à donner."""
+def pixels_reels() -> None:
+    """Un texte agrandi (125 %, 150 %…) fait mentir Windows sur les positions, sauf au programme qui se dit au courant."""
+    try:
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))     # chaque écran a son échelle (Windows 10 1703)
+    except (AttributeError, OSError):
+        pass
+
+
+if sys.platform == "win32":
+    pixels_reels()
+
+
+def capturer(tous: bool = True) -> bytes:
+    """Tout l'écran (tous les écrans, ou le principal) en PNG, par l'API Windows (Pillow, ImageGrab) : aucune autorisation à donner."""
     from PIL import ImageGrab
     out = io.BytesIO()
-    ImageGrab.grab(all_screens=True).save(out, format="PNG")
+    ImageGrab.grab(all_screens=tous).save(out, format="PNG")
     return out.getvalue()
 
 

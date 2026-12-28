@@ -136,6 +136,7 @@ class Claude:
         self.travail = donnees / "claude-travail"     # dans donnees/ : Claude Code en snap ne voit pas /tmp
         self.base = base
         self._lancer = lancer
+        self.secours = None       # le modèle de secours (guilde/secours.py)
         self.externes = None      # IA externes par clé d'API (guilde/ia.py), choisies conversation par conversation
 
     def config(self) -> dict:
@@ -192,6 +193,8 @@ class Claude:
     def sans_local(self, fil: str) -> bool:
         """Cette conversation peut avancer même quand le modèle local est arrêté."""
         m = self.modele(fil)
+        if self.secours is not None and self.secours.autorise(fil):
+            return True
         if m.startswith("api:"):
             return self.externes.disponible(m[4:])
         return m in ("claude", "auto") and self.disponible()

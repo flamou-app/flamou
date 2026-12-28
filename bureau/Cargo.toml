@@ -1,6 +1,6 @@
 [package]
 name = "flamou"
-version = "0.1.0-beta.4"
+version = "0.1.0-beta.5"
 description = "Flamou : la fenêtre de l'application de bureau"
 edition = "2021"
 license = "AGPL-3.0-only"
@@ -13,6 +13,16 @@ tauri-build = { version = "2.7.6", features = [] }
 # Le strict nécessaire : une fenêtre et une icône près de l'horloge. Aucun greffon, aucune commande offerte à la page.
 tauri = { version = "2.12.7", default-features = false, features = ["wry", "x11", "tray-icon", "custom-protocol", "common-controls-v6"] }
 serde_json = "1"
+
+# La barre rapide : le raccourci global (Windows ; Linux en X11), et sous Linux le portail du bureau, le clavier et le micro.
+# gtk et webkit2gtk sont déjà là, avec Tauri.
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+global-hotkey = "0.11"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+webkit2gtk = "2.0"
+x11rb = "0.13"            # déjà là avec tauri : remettre devant la fenêtre de Flamou, ouverte dans un navigateur
 
 [profile.release]
 opt-level = "s"

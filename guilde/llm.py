@@ -8,6 +8,7 @@ Règles tirées des mesures :
 """
 
 import json
+import socket
 import threading
 import time
 from dataclasses import dataclass, field
@@ -295,26 +296,40 @@ class ClientLLM:
 
     def _flux(self, chemin: str, corps: dict, annulation: Annulation | None):
         """Les lignes de la réponse à mesure qu'elles arrivent ; coupée dès que l'annulation est levée."""
-        fini = threading.Event()
+        fini, prises = threading.Event(), []
+
+        def noter(evenement: str, infos: dict) -> None:
+            if evenement == "connection.connect_tcp.complete":
+                prises.append(infos["return_value"].get_extra_info("socket"))
+
+        def veille() -> None:
+            # Coupe même pendant une longue lecture du prompt : le serveur ne répond alors rien, pas même ses en-têtes, et
+            # s'arrête dès que la connexion tombe. « shutdown » et non « close » : fermer une prise depuis un autre fil ne
+            # réveille pas celui qui lit, qui attendrait la fin du délai (dix minutes) en bloquant toute l'équipe.
+            while not fini.wait(0.1):
+                if annulation.levee and prises:
+                    try:
+                        prises[0].shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass             # déjà fermée
+                    return
+
+        if annulation is not None and annulation.levee:
+            raise Annule()
         try:
-            with self._http.stream("POST", f"{self.url}{chemin}", json=corps) as r:
-                if r.status_code == 503:
-                    raise ServeurIndisponible(r.read().decode()[:200])
-                if r.status_code >= 400:
-                    raise ErreurModele(f"HTTP {r.status_code} : {r.read().decode()[:300]}")
+            # Une connexion pour cette lecture seule : la couper ne touche aucune autre requête.
+            with httpx.Client(timeout=self._http.timeout) as http:
                 if annulation is not None:
-                    # Coupe la connexion même pendant une longue lecture du prompt
-                    # (aucune ligne n'arrive alors) : le serveur s'arrête aussitôt.
-                    def veille():
-                        while not fini.wait(0.2):
-                            if annulation.levee:
-                                r.close()
-                                return
-                    threading.Thread(target=veille, daemon=True).start()
-                for ligne in r.iter_lines():
-                    if annulation is not None and annulation.levee:
-                        raise Annule()
-                    yield ligne
+                    threading.Thread(target=veille, daemon=True, name="coupure").start()
+                with http.stream("POST", f"{self.url}{chemin}", json=corps, extensions={"trace": noter}) as r:
+                    if r.status_code == 503:
+                        raise ServeurIndisponible(r.read().decode()[:200])
+                    if r.status_code >= 400:
+                        raise ErreurModele(f"HTTP {r.status_code} : {r.read().decode()[:300]}")
+                    for ligne in r.iter_lines():
+                        if annulation is not None and annulation.levee:
+                            raise Annule()
+                        yield ligne
         except (httpx.TransportError, httpx.StreamError) as e:
             if annulation is not None and annulation.levee:
                 raise Annule() from e
@@ -398,13 +413,16 @@ class ClientLLM:
             raise ErreurModele(f"JSON invalide : {e}") from e
 
     def rechauffer(self, messages: list, outils: list | None, reglage: str, tranche: int,
-                   annulation: Annulation | None = None, slot: int | None = None) -> dict:
+                   annulation: Annulation | None = None, slot: int | None = None, deja: int = 0) -> dict:
         """Fait lire le contexte au serveur à l'avance, par morceaux, sans rien générer.
 
         Chaque morceau prolonge le précédent (le cache tient). Un travail plus prioritaire
         coupe la lecture tout de suite ; ce qui est lu reste dans la place.
         Le prompt est coupé juste avant l'ouverture de la réponse de l'assistant :
         la prochaine vraie requête commencera exactement par ces jetons.
+        deja : tokens que la place contient déjà (repris de la réserve) ; la lecture repart de là. Une tranche plus courte
+        ferait reculer la place, et ce modèle en partie récurrent relirait alors tout depuis le début (mesuré le 27
+        décembre : un état de 10 084 tokens repris, puis relu en entier, 39 s).
         """
         if self.compatible():       # conversation retranscrite à chaque fois : rien à lire d'avance
             return {"jetons": 0, "lus": 0, "repris": 0, "ms": 0.0, "complet": True}
@@ -415,7 +433,7 @@ class ClientLLM:
             prompt = prompt[:coupe]
         jetons = self._post("/tokenize", {"content": prompt})["tokens"]
         bilan = {"jetons": len(jetons), "lus": 0, "repris": 0, "ms": 0.0, "complet": False}
-        fin = 0
+        fin = min(max(deja, 0), len(jetons))
         while fin < len(jetons):
             if annulation is not None and annulation.levee:
                 raise Annule()

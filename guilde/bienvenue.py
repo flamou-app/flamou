@@ -7,11 +7,11 @@ exactement là où l'utilisateur s'était arrêté.
 
 from typing import Callable
 
-from . import catalogue, etalonnage, galerie, machine as pc, mise_a_jour, systeme
+from . import barre, catalogue, etalonnage, galerie, machine as pc, mise_a_jour, nouveautes, systeme
 from .app import se_presenter
 from .web.acces import assurer_jeton_overlay
 
-ETAPES = ("toi", "ia", "voix", "controle", "demarrage", "raccourci", "mises_a_jour", "telephone", "etalonnage", "agent")
+ETAPES = ("toi", "ia", "voix", "controle", "barre", "demarrage", "raccourci", "mises_a_jour", "telephone", "etalonnage", "agent")
 REQUISES = {"toi", "ia"}
 CLE_ETAT = "bienvenue:etat"
 
@@ -24,6 +24,8 @@ def etapes_ici(g) -> tuple[str, ...]:
     absentes = set() if paquet else {"mises_a_jour"}
     if not (paquet and systeme.programme_de_bureau() and systeme.raccourci_sur_le_bureau() is not None):
         absentes.add("raccourci")
+    if not systeme.programme_de_bureau():           # la barre rapide s'ouvre avec l'application de bureau
+        absentes.add("barre")
     return tuple(e for e in ETAPES if e not in absentes)
 
 
@@ -224,6 +226,28 @@ def question(g, etape: str) -> dict:
             "defaut": rep.get("controle") or "equilibre",
             "choix": choix,
             "details_techniques": {"autonomie_actuelle": g.reglages.autonomie_par_defaut()},
+        }
+
+    if etape == "barre":
+        choisie = g.reglages.raccourci_choisi("barre_rapide")
+        r = g.reglages.barre_rapide()
+        touches = r["touches"] if choisie else barre.au_depart()
+        return {
+            "etape": "barre",
+            "type_saisie": "choix",
+            "humeur_feu": "ecoute",
+            "replique_feu": "Appelle-moi depuis n'importe quelle application : une petite barre s'ouvre, tu écris ou tu dictes, et je réponds sur place.",
+            "passable": False,
+            "defaut": "oui" if r["actif"] else "non",
+            "touches": barre.lisible(touches, g.reglages.langue()).split("+"),
+            "choix": [
+                {"id": "oui", "libelle": "Garder le raccourci activé",
+                 "detail": "Rien n'écoute en dehors de ces touches." if systeme.WINDOWS else "Ton bureau peut te demander d'accepter le raccourci : clique sur « Ajouter ».",
+                 "conseille": True, "badge": "Recommandé"},
+                {"id": "non", "libelle": "Non merci",
+                 "detail": "Tu peux changer d'avis dans Profil › Préférences › Barre rapide.", "conseille": False, "badge": "Optionnel"},
+            ],
+            "details_techniques": None,
         }
 
     if etape == "demarrage":
@@ -431,6 +455,14 @@ def repondre(g, etape: str, corps: dict, emettre: Callable[[dict], None] = lambd
         else:
             replique = "C'est réglé : tes agents te demanderont toujours ton feu vert."
 
+    elif etape == "barre":
+        if choix not in ("oui", "non"):
+            raise ValueError("réponse attendue : oui ou non")
+        d["reponses"]["barre"] = choix
+        touches = None if g.reglages.raccourci_choisi("barre_rapide") else barre.au_depart()
+        g.reglages.regler_barre_rapide(choix == "oui", touches)
+        replique = "C'est prêt : essaie le raccourci quand tu veux." if choix == "oui" else "D'accord, pas de raccourci."
+
     elif etape == "demarrage":
         val = str(choix or "non")
         activer = val in ("oui", "true", "1")
@@ -534,6 +566,7 @@ def resume(g) -> dict:
         "voix": voix,
         "controle": controle,
         "demarrage": bool(demarrage),
+        "barre": g.reglages.barre_rapide()["actif"] if "barre" in d["etapes"] else None,
         "mises_a_jour": g.base.lire_etat(mise_a_jour.CLE, {}).get("accepte") is True if "mises_a_jour" in d["etapes"] else None,
         "telephone": telephone,
         "resume_humain": phrase,
@@ -547,6 +580,8 @@ def terminer(g) -> dict:
     d = _charger(g)
     if not d["termine"] or not g.equipe.agents():
         galerie.equipe_de_base(g)
+    if not d["termine"]:
+        nouveautes.installation_neuve(g)
     d["termine"] = True
     _sauver(g, d)
     return {"ok": True, "termine": True}

@@ -1,0 +1,28 @@
+/* La barre rapide (barre.js), dans sa petite fenêtre transparente. Rien n'y bouge en continu : une animation redessinerait la fenêtre. */
+html, body.barre-page { background: transparent; height: auto; overflow: hidden; }
+body.barre-page { padding: 12px; }
+#barre { background: #121726; border: 1px solid rgba(255,243,226,.2); border-radius: 22px; box-shadow: 0 6px 12px rgba(3,5,12,.5); padding: 8px; position: relative; }
+#barre .saisie { border: 0; background: transparent; box-shadow: none; padding: 0; align-items: center; flex-wrap: wrap; }
+#barre .saisie:focus-within { box-shadow: none; }
+#barre .saisie textarea { max-height: 168px; font-size: 17px; overflow-y: auto; }
+#barre .saisie textarea, #barre .dict-fantome { font-size: 17px; }
+.barre-agent { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 3px 12px 3px 5px; border: 0; border-radius: 22px; background: rgba(255,243,226,.07);
+  color: var(--texte); cursor: pointer; font-weight: 650; max-width: 190px; }
+.barre-agent:hover, .barre-agent[aria-expanded="true"] { background: rgba(255,243,226,.14); }
+.barre-agent .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barre-liste { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px solid var(--trait); max-height: 268px; overflow-y: auto; }
+.barre-liste li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border-radius: 12px; cursor: pointer; }
+.barre-liste li[aria-selected="true"] { background: rgba(255,176,58,.16); }
+.barre-liste small { color: var(--doux); margin-left: auto; white-space: nowrap; }
+.barre-liste .vide { color: var(--doux); cursor: default; }
+.barre-aide { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 6px 10px 2px; color: var(--doux); font-size: 13px; }
+.barre-aide kbd { font: inherit; font-weight: 650; color: var(--texte); }
+.barre-suite { margin-top: 8px; padding: 10px 10px 4px; border-top: 1px solid var(--trait); }
+.barre-demande { margin: 0 0 6px; color: var(--doux); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barre-etat { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 650; }
+.barre-etat.accord { color: var(--flamme); } .barre-etat.erreur { color: var(--danger); } .barre-etat.fini { color: var(--ok); }
+.barre-etat .ic { flex: none; } .barre-etat span { min-width: 0; overflow-wrap: anywhere; }
+.barre-reponse { margin: 8px 0 0; max-height: 330px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.5; user-select: text; }
+.barre-reponse code { font-size: .92em; background: rgba(255,243,226,.08); border-radius: 5px; padding: 1px 5px; }
+.barre-actions { display: flex; gap: 8px; margin: 10px 0 4px; }
+.barre-message { margin: 0; padding: 10px 12px; line-height: 1.45; }
