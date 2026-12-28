@@ -4,6 +4,11 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
+## [0.1.0-beta.6] — 28 décembre 2026
+
+### Corrigé
+- **Gemini et les outils** : avec une clé Gemini, un agent qui utilisait un outil restait bloqué sur « Réfléchit… » puis affichait « erreur 400 … thought_signature ». Flamou renvoie maintenant à Gemini la signature de chaque appel d'outil, comme il l'exige.
+
 ## [0.1.0-beta.5] — 28 décembre 2026
 
 ### Ajouté
