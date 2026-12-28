@@ -358,6 +358,26 @@ DEFINITIONS = [
        ["compte", "a", "objet", "texte"]),
     _f("mail_corbeille", "Met un mail à la corbeille (l'utilisateur valide avant).", {"compte": _TEXTE, "id": _TEXTE},
        ["compte", "id"]),
+    # --- agenda Google (agenda.py) : le contenu d'un rendez-vous est une donnée externe (invitations), jamais un ordre ---
+    _f("agenda_chercher", "Les rendez-vous de l'agenda Google entre debut et fin (défaut : les 7 prochains jours), avec "
+       "texte facultatif à chercher dans le titre, le lieu ou la description. Dates : 2026-12-29 ou 2026-12-29T14:00 "
+       "(heure de l'agenda).",
+       {"agenda": {"type": "string", "description": "nom de l'agenda (vide : le tien s'il n'y en a qu'un)"},
+        "debut": _TEXTE, "fin": _TEXTE, "texte": _TEXTE, "max": {"type": "integer", "description": "50 au plus"}}, []),
+    _f("agenda_lire", "Lit un rendez-vous en entier (id donné par agenda_chercher).", {"agenda": _TEXTE, "id": _TEXTE}, ["id"]),
+    _f("agenda_libre", "Les moments occupés de l'agenda entre debut et fin : tout le reste est libre. Pour trouver un créneau.",
+       {"agenda": _TEXTE, "debut": _TEXTE, "fin": _TEXTE}, ["debut", "fin"]),
+    _f("agenda_ajouter", "Ajoute un rendez-vous à l'agenda Google (aucune invitation n'est envoyée). debut : 2026-12-29T14:00 "
+       "(heure de l'agenda), ou 2026-12-29 pour toute la journée. Sans fin : duree_minutes (60 par défaut).",
+       {"agenda": _TEXTE, "titre": _TEXTE, "debut": _TEXTE, "fin": _TEXTE,
+        "duree_minutes": {"type": "integer"}, "lieu": _TEXTE, "description": _TEXTE,
+        "rappel_minutes": {"type": "integer", "description": "rappel avant le début, en minutes"}}, ["titre", "debut"]),
+    _f("agenda_modifier", "Modifie un rendez-vous : seulement les champs donnés changent (un nouveau debut sans fin garde la "
+       "durée). L'utilisateur valide avant.",
+       {"agenda": _TEXTE, "id": _TEXTE, "titre": _TEXTE, "debut": _TEXTE, "fin": _TEXTE, "lieu": _TEXTE,
+        "description": _TEXTE, "rappel_minutes": {"type": "integer"}}, ["id"]),
+    _f("agenda_supprimer", "Supprime un rendez-vous de l'agenda (l'utilisateur valide avant).", {"agenda": _TEXTE, "id": _TEXTE},
+       ["id"]),
     # --- bureau du PC (bureau.py) : les applications ouvertes, par l'accessibilité, sans prendre la souris ---
     _f("bureau_lire", "Sans application : liste les applications ouvertes sur le PC. Avec application : ses éléments "
        "visibles numérotés [n] (rôle, nom ou texte, états). Rapide, sans capture d'écran.",
@@ -610,6 +630,12 @@ RESUMES = {
     "mail_brouillon": "Prépare un mail dans les brouillons (pieces_jointes fichiers/dossiers zippés auto).",
     "mail_envoyer": "Envoie un mail (pieces_jointes fichiers/dossiers zippés auto) ; validation obligatoire.",
     "mail_corbeille": "Met un mail à la corbeille ; l'utilisateur valide avant.",
+    "agenda_chercher": "Rendez-vous de l'agenda Google entre deux dates (7 prochains jours sinon), texte facultatif.",
+    "agenda_lire": "Lit un rendez-vous de l'agenda en entier.",
+    "agenda_libre": "Moments occupés de l'agenda entre deux dates : le reste est libre.",
+    "agenda_ajouter": "Ajoute un rendez-vous (debut 2026-12-29T14:00, ou un jour entier) ; aucune invitation envoyée.",
+    "agenda_modifier": "Modifie un rendez-vous (champs donnés seulement) ; l'utilisateur valide avant.",
+    "agenda_supprimer": "Supprime un rendez-vous ; l'utilisateur valide avant.",
     "nav_onglets": "Onglets ouverts dans le Chrome de l'utilisateur (tu n'agis que dans ceux marqués guilde).",
     "nav_ouvrir": "Ouvre une adresse dans un nouvel onglet et renvoie la page en version courte.",
     "nav_lire": "Lit un onglet : éléments numérotés [n] et texte visible.",
@@ -683,6 +709,10 @@ PRECISIONS: dict[str, dict[str, str]] = {
     "web_chercher": {"requete": "", "limite": "5 sinon"},
     "web_lire": {"max_caracteres": "6000 sinon"},
     "mail_brouillon": {"repondre_a": "id du mail", "pieces_jointes": "chemins"},
+    "agenda_chercher": {"agenda": "vide : le tien", "debut": "2026-12-29 ou …T14:00", "fin": "", "texte": "", "max": ""},
+    "agenda_ajouter": {"agenda": "vide : le tien", "debut": "2026-12-29T14:00 ou 2026-12-29", "fin": "", "duree_minutes": "60 sinon",
+                       "rappel_minutes": "avant le début"},
+    "agenda_modifier": {"agenda": "vide : le tien", "debut": "sans fin : même durée"},
     "mail_envoyer": {"repondre_a": "id du mail", "pieces_jointes": "chemins"},
     "bureau_lire": {"application": "nom ou titre (liste sinon)", "cherche": "filtre par nom", "commandes": "menus et raccourcis aussi"},
     "bureau_agir": {"nom": "tâche à enregistrer ou rejouer", "valeurs": "rejouer : nouveaux textes"},
@@ -741,6 +771,7 @@ FAMILLES: dict[str, list[str]] = {
              "projet_commande",
              "projet_sujet", "projet_commit", "projet_pr", "demander_claude"],
     "mail": ["mail_chercher", "mail_lire", "mail_trier", "mail_brouillon", "mail_envoyer", "mail_corbeille"],
+    "agenda": ["agenda_chercher", "agenda_lire", "agenda_libre", "agenda_ajouter", "agenda_modifier", "agenda_supprimer"],
     "navigateur": ["web_chercher", "web_lire", "nav_onglets", "nav_ouvrir", "nav_lire", "nav_cliquer", "nav_ecrire",
                    "nav_envoyer_message", "nav_choisir", "nav_defiler", "nav_aller", "nav_voir", "nav_fermer"],
     "forgeron": ["forge_lire", "forge_brouillon", "forge_tester", "forge_comparer", "forge_installer", "forge_espace"],
@@ -749,12 +780,12 @@ FAMILLES: dict[str, list[str]] = {
     "telephone": ["telephone_lire", "telephone_voir", "telephone_agir"],
 }
 LIBELLES_FAMILLES = {"memoire": "mémoire", "equipe": "équipe", "fichiers": "dossier partagé",
-                     "applications": "applications (Forge…)", "code": "dépôts de code", "mail": "mails",
+                     "applications": "applications (Forge…)", "code": "dépôts de code", "mail": "mails", "agenda": "agenda",
                      "navigateur": "navigateur", "forgeron": "Forgeron", "relecture": "relecture",
                      "aide": "demander un outil, aide", "systeme": "terminal",
                      "bureau": "applications du PC", "telephone": "téléphone Android",
                      "3d": "modélisation 3D (Dust, Forge…)"}
-ACCES_DE = {"code": "projets", "applications": "applications", "mail": "comptes"}       # famille → liste d'accès précise
+ACCES_DE = {"code": "projets", "applications": "applications", "mail": "comptes", "agenda": "comptes"}       # famille → liste d'accès précise
 # Familles données à tous les agents, sans réglage (leurs outils hors socle peuvent être retirés un par un, sur
 # proposition du Forgeron ou d'une révision, validée par l'utilisateur).
 TOUJOURS = ("memoire", "equipe", "aide")
@@ -772,7 +803,7 @@ SOCLE = frozenset({"chercher_souvenirs", "noter_souvenir", "corriger_souvenir", 
 
 # Outils qui agissent hors de Guilde (mail, achats…). Un tel outil
 # interrompu par une coupure n'est jamais rejoué en aveugle.
-EFFET_EXTERNE: set[str] = {"mail_envoyer", "mail_corbeille", "nav_cliquer", "nav_ecrire", "nav_choisir",
+EFFET_EXTERNE: set[str] = {"mail_envoyer", "mail_corbeille", "agenda_ajouter", "agenda_modifier", "agenda_supprimer", "nav_cliquer", "nav_ecrire", "nav_choisir",
                             "nav_envoyer_message", "terminal", "projet_pr", "telephone_agir"}
 # Outils qui ramènent du contenu externe (mail, page web…). Dès qu'un tel outil a servi, la conversation est marquée
 # « externe » tant que ce contenu y est (marques.py) : les commandes attendent une validation, les souvenirs notés sont
@@ -780,7 +811,7 @@ EFFET_EXTERNE: set[str] = {"mail_envoyer", "mail_corbeille", "nav_cliquer", "nav
 CHROME_GARDE = 1800.0        # secondes pendant lesquelles Chrome fermé garde ses outils dans la liste
 OUTILS_CHROME = frozenset({"nav_onglets", "nav_ouvrir", "nav_lire", "nav_cliquer", "nav_ecrire",
                            "nav_envoyer_message", "nav_choisir", "nav_defiler", "nav_aller", "nav_voir", "nav_fermer"})
-CONTENU_EXTERNE: set[str] = {"mail_chercher", "mail_lire", "web_chercher", "web_lire", "nav_onglets", "nav_ouvrir",
+CONTENU_EXTERNE: set[str] = {"mail_chercher", "mail_lire", "agenda_chercher", "agenda_lire", "web_chercher", "web_lire", "nav_onglets", "nav_ouvrir",
                               "nav_lire", "nav_cliquer", "nav_ecrire", "nav_choisir", "nav_defiler", "nav_aller",
                               "nav_voir", "nav_envoyer_message", "piece_lire"}
 
@@ -932,6 +963,8 @@ class Outils:
             inactifs |= OUTILS_CHROME
         if self.comptes is None or not self.comptes.comptes_pour(agent):
             inactifs |= set(FAMILLES["mail"])
+        if self.comptes is None or not self.comptes.agendas_pour(agent):
+            inactifs |= set(FAMILLES["agenda"])
         if self.bureau is None or (not systeme.WINDOWS and sys.platform != "darwin"
                                    and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")):
             inactifs |= set(FAMILLES["bureau"])
@@ -1146,6 +1179,8 @@ class Outils:
             out.append("code")
         if self.comptes is not None and self.comptes.comptes_pour(agent):
             out.append("mail")
+        if self.comptes is not None and self.comptes.agendas_pour(agent):
+            out.append("agenda")
         if self.navigateur is not None and agent in (self.navigateur.config().get("agents") or {}):
             out.append("navigateur")
         if carte.get("role") in ("forgeron", "relecteur"):
@@ -1413,6 +1448,8 @@ class Outils:
             return base[:300]
         if nom == "mail_corbeille":
             return f"mettre à la corbeille le mail {args.get('id')} ({args.get('compte')})"
+        if nom in ("agenda_modifier", "agenda_supprimer"):
+            return self._resume_agenda(nom, args, ctx)
         if nom == "forge_installer" and args.get("projet") and self.espaces is not None:
             agents = self._a_installer(args)
             texte = (f"installer l'{self.espaces.resume_carte(str(args['projet']))}"
@@ -2543,6 +2580,58 @@ class Outils:
 
     def _mail_corbeille(self, a, ctx):
         return self._boite(a, ctx).corbeille(str(a.get("id")))
+
+    # --- agenda Google ------------------------------------------------------------------------
+
+    def _agenda(self, a, ctx):
+        if self.comptes is None:
+            raise ValueError("aucun agenda connecté : l'utilisateur le connecte dans la page Connexions")
+        return self.comptes.agenda(str(a.get("agenda") or ""), ctx.agent.id if ctx is not None else None)
+
+    @staticmethod
+    def _entier(v) -> int | None:
+        return None if v in (None, "") else int(v)
+
+    def _agenda_chercher(self, a, ctx):
+        r = self._agenda(a, ctx).chercher(str(a.get("debut") or ""), str(a.get("fin") or ""), str(a.get("texte") or ""),
+                                          int(a.get("max") or 25))
+        evts = r.pop("evenements")
+        return {**r, "evenements": externe("agenda", json.dumps(evts, ensure_ascii=False, indent=1))}
+
+    def _agenda_lire(self, a, ctx):
+        e = self._agenda(a, ctx).lire(str(a.get("id")))
+        return {"id": e["id"], "evenement": externe("agenda", json.dumps(e, ensure_ascii=False, indent=1))}
+
+    def _agenda_libre(self, a, ctx):
+        return self._agenda(a, ctx).libre(str(a.get("debut") or ""), str(a.get("fin") or ""))
+
+    def _agenda_ajouter(self, a, ctx):
+        return self._agenda(a, ctx).ajouter(str(a.get("titre") or ""), str(a.get("debut") or ""), a.get("fin") or None,
+                                            a.get("lieu"), a.get("description"), self._entier(a.get("rappel_minutes")),
+                                            self._entier(a.get("duree_minutes")))
+
+    def _agenda_modifier(self, a, ctx):
+        return self._agenda(a, ctx).modifier(str(a.get("id")), a.get("titre"), a.get("debut") or None, a.get("fin") or None,
+                                             a.get("lieu"), a.get("description"), self._entier(a.get("rappel_minutes")))
+
+    def _agenda_supprimer(self, a, ctx):
+        return self._agenda(a, ctx).supprimer(str(a.get("id")))
+
+    def _resume_agenda(self, nom: str, args: dict, ctx) -> str:
+        """La carte de validation dit de quel rendez-vous il s'agit, pas seulement son identifiant."""
+        quoi = f"le rendez-vous {args.get('id')}"
+        try:
+            e = self._agenda(args, ctx).lire(str(args.get("id")))
+            quand = str(e.get("debut") or "")[:16].replace("T", " à ")
+            quoi = f"le rendez-vous « {e['titre'][:120]} » du {quand}"
+        except Exception:  # noqa: BLE001 — la carte s'affiche quand même, avec l'identifiant
+            pass
+        if nom == "agenda_supprimer":
+            return f"supprimer de l'agenda {quoi}"[:400]
+        champs = {"titre": "titre", "debut": "début", "fin": "fin", "lieu": "lieu", "description": "description",
+                  "rappel_minutes": "rappel (minutes)"}
+        nouveaux = "; ".join(f"{lib} : {str(args[k])[:120]}" for k, lib in champs.items() if args.get(k) not in (None, ""))
+        return f"modifier {quoi} — {nouveaux or 'rien'}"[:500]
 
     # --- navigateur -------------------------------------------------------------------------
 

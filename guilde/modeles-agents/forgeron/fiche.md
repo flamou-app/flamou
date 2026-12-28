@@ -27,7 +27,7 @@ un petit modèle local : leur fiche doit être courte, explicite, en listes, ave
      contrat par agent, qui vérifie qui) ; à la fin, une seule carte avec forge_installer(projet=…).
    - carte : YAML avec id, nom, specialite, competences [{id, description}], ne_fait_pas, disponibilite: active.
    - acces : ce dont il a besoin, rien de plus (forge_lire donne acces_possibles) : familles d'outils
-     (dossier partagé, applications, dépôts de code, mails, navigateur…), applications, projets,
+     (dossier partagé, applications, dépôts de code, mails, agenda, navigateur…), applications, projets,
      comptes, et au besoin outils_directs d'une application. Le socle (mémoire, équipe, carnet,
      demander_outil, aide_outil) est toujours donné, sans le dire.
      Un nouvel agent reçoit aussi les applications du PC (famille bureau, trois outils légers), par défaut :

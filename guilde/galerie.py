@@ -11,6 +11,8 @@ GALERIE = [
     {"modele": "majordome", "quoi": "Répond, organise, et passe le travail aux autres.", "conseille": True},
     {"modele": "secretaire", "quoi": "Trie ton courrier et prépare les réponses. Rien ne part sans ton accord.", "besoin": "mail"},
     {"modele": "chercheur", "quoi": "Cherche sur le web et résume, avec ses sources.", "besoin": "navigateur"},
+    {"modele": "organisation", "quoi": "Tient ton agenda Google : créneaux, rendez-vous ajoutés et déplacés. Tu confirmes chaque changement.",
+     "besoin": "agenda"},
     {"modele": "redacteur", "quoi": "Écrit, corrige et raccourcit tes textes."},
     {"modele": "chef-de-projet", "quoi": "Découpe un projet, répartit le travail et rend compte."},
     {"modele": "developpeur", "quoi": "Travaille sur tes logiciels, dans sa propre copie."},

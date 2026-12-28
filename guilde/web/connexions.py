@@ -169,6 +169,10 @@ def brancher(app, g, acces, appareil) -> None:
     def mail_connecter(d: dict = Body(...), a=Depends(appareil)):
         return cx.connecter_mail(d, a["nom"])
 
+    @app.post("/api/connexions/agenda")
+    def agenda_connecter(d: dict = Body(...), a=Depends(appareil)):
+        return cx.connecter_agenda(d, a["nom"])
+
     @app.post("/api/connexions/google/{nom}")
     def google(nom: str, request: Request, a=Depends(appareil)):
         ici(request)

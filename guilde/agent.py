@@ -951,6 +951,10 @@ class Moteur:
                 return self.claude.externes.discuter(m[4:], self._pour_le_modele(msgs, tour_id), definitions, reglage, sur_texte=sur_texte,
                                                      annulation=annulation, **options)
             except ErreurIA as e:
+                if getattr(self.llm, "fournisseur", None) == m[4:]:
+                    # Pas d'IA sur ce PC : le relais serait le même service. Le tour sera repris un peu plus tard.
+                    self._prevenir_une_fois(fil, tour_id, f"{e} : nouvel essai dans un instant.")
+                    raise ErreurModele(str(e)) from e
                 self._prevenir_une_fois(fil, tour_id, f"{FOURNISSEURS[m[4:]]['nom']} indisponible ({e}) : "
                                         "le modèle local répond à sa place.")
         if self.par_claude(fil.id):

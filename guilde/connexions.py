@@ -13,13 +13,14 @@ from urllib.parse import parse_qsl, urlparse
 
 import yaml
 
+from . import agenda as mod_agenda
 from . import comptes as mod_comptes
 from . import courrier, permissions, systeme
 from .fichiers import ecrire_atomique, maintenant
 from .mcp import ErreurMCP
 from .mcp_compte import ErreurConnexion, de_ce_pc, verifier_adresse
 
-GENRES = {"mail": "compte", "service": "serveur", "navigateur": "navigateur"}
+GENRES = {"mail": "compte", "agenda": "compte", "service": "serveur", "navigateur": "navigateur"}
 PRIS = {"gmail", "google", "mcp", "agent", "equipe", "moi", "forge3d"}      # noms qui ont déjà un sens ailleurs
 # Services proposés sans chercher leur adresse. Vérifié le 14 décembre 2026, en les interrogeant sans s'y connecter : chacun
 # demande un compte et sait inscrire une application. Aucune connexion n'a été faite jusqu'au bout.
@@ -50,7 +51,7 @@ class Connexions:
         return self.g.outils.mcp
 
     def etat(self) -> dict:
-        return {"connexions": [*self._mails(), *self._services(), self._navigateur()], "hebergeurs": courrier.hebergeurs(), "connus": CONNUS,
+        return {"connexions": [*self._mails(), *self._agendas(), *self._services(), self._navigateur()], "hebergeurs": courrier.hebergeurs(), "connus": CONNUS,
                 "agents": [{"id": a, "nom": self.g.equipe.nom("agent:" + a),
                             "specialite": self.g.equipe.carte(a).get("specialite", "")} for a in self.g.equipe.agents()]}
 
@@ -68,6 +69,8 @@ class Connexions:
     def _mails(self) -> list[dict]:
         out = []
         for c in self.comptes.etat():
+            if c["type"] == "agenda":
+                continue
             gmail = c["type"] == "gmail"
             if gmail and not c["connecte"] and not c["adresse"]:
                 continue                                        # l'exemple du fichier, jamais connecté
@@ -82,6 +85,24 @@ class Connexions:
                         "connecte": c["connecte"] and not souci, "souci": souci, "essai": essai,
                         "refaire": "google" if gmail else "motdepasse", "deconnectable": True,
                         "en_cours": self._google.get(c["nom"]) if gmail else None})
+        return out
+
+    def _agendas(self) -> list[dict]:
+        out = []
+        reglages = self.comptes.config()
+        for c in self.comptes.etat():
+            if c["type"] != "agenda":
+                continue
+            r = reglages.get(c["nom"]) or {}
+            a = self.comptes._agendas.get(c["nom"])
+            souci = "" if c["connecte"] else "pas connecté"
+            if a is not None and a.refusee:
+                souci = "Google refuse la clé : crée une nouvelle clé"
+            out.append({"cle": "agenda:" + c["nom"], "genre": "agenda", "nom": c["adresse"] or c["nom"], "sous": "Google Agenda",
+                        "agents": self._agents(c["agents"]), "connecte": c["connecte"] and not souci, "souci": souci,
+                        "essai": self._essai("agenda:" + c["nom"]), "refaire": "agenda", "deconnectable": True,
+                        "compte_service": r.get("compte_service", ""), "droit": r.get("droit", ""),
+                        "modifiable": r.get("droit") in ("owner", "writer")})
         return out
 
     def _services(self) -> list[dict]:
@@ -225,6 +246,50 @@ class Connexions:
         if "url" not in recu:
             raise ValueError(recu.get("erreur") or "connexion impossible")
         return {"adresse": recu["url"], "chez": "accounts.google.com"}
+
+    # --- agenda Google (compte de service) -------------------------------------------------------------
+
+    def connecter_agenda(self, d: dict, qui: str) -> dict:
+        """Le fichier de clé d'un compte de service et l'adresse de l'agenda : essai de lecture, droit lu, puis la clé va
+        au trousseau. Rien n'est écrit dans l'agenda."""
+        texte = str(d.get("cle") or "").strip()
+        if not texte:
+            raise ValueError("il manque le fichier de clé (.json) du compte de service")
+        if len(texte) > 20_000:
+            raise ValueError("ce fichier est trop gros pour être une clé de compte de service")
+        try:
+            cle = mod_agenda.lire_cle(texte)
+            adresse = mod_agenda.adresse_agenda(str(d.get("adresse") or ""))
+        except mod_agenda.ErreurAgenda as e:
+            raise ValueError(str(e)) from None
+        with self._verrou:
+            ancien = str(d.get("refaire") or "")
+            if ancien and (self.comptes.config().get(ancien) or {}).get("type") != "agenda":
+                raise ValueError("cet agenda n'existe plus : connecte-le comme un nouveau")
+            essai = mod_agenda.AgendaGoogle("essai", adresse, None, self.comptes._transport, cle=cle)
+            try:
+                info = essai.tester()
+            except mod_agenda.ErreurAgenda as e:
+                raise ValueError(str(e)) from None
+            finally:
+                essai.fermer()
+            nom = ancien or next((n for n, c in self.comptes.config().items() if c.get("type") == "agenda"
+                                  and str(c.get("adresse", "")).lower() == adresse.lower()), None) or self._identifiant("agenda", "agenda")
+            agents = (self.comptes.config().get(nom) or {}).get("agents") or []          # reconnexion : ses agents restent
+            self.comptes.trousseau.mettre(f"agenda:{nom}:cle", texte)
+            self.comptes.oublier_agenda(nom)
+            self._ecrire(self.comptes.fichier, nom, {"type": "agenda", "adresse": adresse, "titre": info["titre"],
+                                                     "compte_service": cle["client_email"], "droit": info["droit"],
+                                                     "agents": agents})
+        self._noter_essai("agenda:" + nom, "" if info["modifiable"] else self._lecture_seule(cle["client_email"], info))
+        self._journal("connecté", "agenda:" + nom, qui)
+        return self.detail("agenda:" + nom)
+
+    @staticmethod
+    def _lecture_seule(adresse: str, info: dict) -> str:
+        droit = info.get("droit_texte") or "inconnu"
+        return (f"Les agents peuvent lire l'agenda, pas le modifier (droit actuel : {droit}). Dans le partage de l'agenda, "
+                f"donne à {adresse} le droit « Modifier les événements », puis teste de nouveau.")
 
     # --- services en ligne et programmes -----------------------------------------------------------------
 
@@ -371,6 +436,15 @@ class Connexions:
             if genre == "mail":
                 boite = self.comptes.boite(nom)
                 boite.tester() if hasattr(boite, "tester") else boite.adresse()
+            elif genre == "agenda":
+                a = self.comptes.agenda(nom)
+                info = a.tester()
+                with self._verrou:
+                    cfg = self.comptes.config().get(nom) or {}
+                    if cfg and cfg.get("droit") != info["droit"]:
+                        self._ecrire(self.comptes.fichier, nom, {**cfg, "droit": info["droit"]})
+                if not info["modifiable"]:
+                    message = self._lecture_seule(a.adresse_service, info)
             elif genre == "service":
                 self._essayer_service(nom, self.mcp.config()[nom])
             elif not self.g.outils.navigateur.connecte:
@@ -415,6 +489,13 @@ class Connexions:
                 cfg = self.comptes.config()[nom]
                 self._ecrire(self.comptes.fichier, nom, {k: v for k, v in cfg.items() if k not in ("connecte_le", "adresse")})
                 self._google.pop(nom, None)
+            elif genre == "agenda":
+                adresse = (self.comptes.config().get(nom) or {}).get("compte_service", "")
+                self.comptes.oublier_agenda(nom)
+                self.comptes.trousseau.retirer(f"agenda:{nom}:cle")
+                self._ecrire(self.comptes.fichier, nom, None)
+                info = (f"Pour couper aussi chez Google : retire {adresse} du partage de ton agenda, et supprime sa clé dans la "
+                        "console Google Cloud.") if adresse else ""
             elif genre == "mail":
                 self.comptes.oublier_boite(nom)
                 self.comptes.trousseau.retirer(f"{nom}:motdepasse")

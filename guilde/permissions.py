@@ -165,7 +165,8 @@ def regler(g, agent: str, genre: str, nom: str, acces: bool) -> None:
         g.outils.mcp._listes.pop(nom, None)
     g.depot.enregistrer(f"utilisateur : {agent} {'reçoit' if acces else 'perd'} l'accès {genre} {nom}")
     if acces:
-        donner_famille(g, agent, FAMILLE_DU_GENRE[genre])
+        agenda = genre == "compte" and c[nom].get("type") == "agenda"         # un agenda vient avec ses outils, pas ceux des mails
+        donner_famille(g, agent, "agenda" if agenda else FAMILLE_DU_GENRE[genre])
 
 
 def donner_famille(g, agent: str, famille: str) -> None:

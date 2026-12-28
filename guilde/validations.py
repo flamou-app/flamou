@@ -15,7 +15,8 @@ from .equipe import Equipe
 from .fichiers import maintenant
 from .marques import BALISE
 
-SENSIBLES = {"supprimer_fichier", "forge_installer", "mail_envoyer", "mail_corbeille", "demander_outil"}
+SENSIBLES = {"supprimer_fichier", "forge_installer", "mail_envoyer", "mail_corbeille", "agenda_modifier", "agenda_supprimer",
+             "demander_outil"}
 # Ce qui touche à la liste d'outils d'un agent se décide carte par carte : jamais de « toujours autoriser ».
 JAMAIS_TOUJOURS = {"demander_outil", "reviser_outils", "telephone_agir", "modeler_3d_local", "mail_envoyer", "installer_outil"}     # téléphone : une carte par geste ; 3D : activation unique
 SILENCIEUX = {"reviser_outils"}     # la décision ne réveille pas l'agent (révision de nuit : rien à faire pour lui)
