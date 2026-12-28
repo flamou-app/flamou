@@ -274,6 +274,45 @@ def test_prix_connus_et_a_soi(avec_cle):
     assert r["prix"] == [1.5, 3.0]
 
 
+def test_gemini_recoit_la_signature_de_ses_appels_d_outils(vierge, monkeypatch):
+    """Gemini signe le premier appel d'outil de sa réponse et refuse la requête suivante (400) sans cette signature."""
+    s = faux_ia.servir("fournisseur")
+    monkeypatch.setitem(module_ia.FOURNISSEURS["gemini"], "url", s.url + "/v1beta/openai")
+    recus = []
+
+    def comme_gemini(self, d):
+        recus.append(d)
+        r = faux_ia.reponse(d["messages"], d.get("tools"))
+        for m in d["messages"]:
+            for i, a in enumerate(m.get("tool_calls") or []):
+                signe = ((a.get("extra_content") or {}).get("google") or {}).get("thought_signature")
+                if i == 0 and signe not in ("sig-du-premier", module_ia.SIGNATURE_ABSENTE):
+                    return self.json([{"error": {"code": 400, "message": "Function call is missing a thought_signature"}}], 400)
+        if "appel" in r:
+            nom, args = r["appel"]
+            appel = {"id": "a1", "type": "function", "function": {"name": nom, "arguments": json.dumps(args, ensure_ascii=False)},
+                     "extra_content": {"google": {"thought_signature": "sig-du-premier"}}}
+            message, fin = {"role": "assistant", "content": None, "tool_calls": [appel]}, "tool_calls"
+        else:
+            message, fin = {"role": "assistant", "content": r["texte"]}, "stop"
+        self.json({"choices": [{"message": message, "finish_reason": fin}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+    monkeypatch.setattr(faux_ia.OpenAI, "openai", comme_gemini)
+    with TestClient(creer_app(vierge, None, {"testserver"})) as c:
+        c.post("/api/appairer", json={"code": Acces(vierge.base).creer_code("t"), "nom": "PC"}, headers=H)
+        assert c.post("/api/ia/externes/gemini/cle", json={"cle": "AIza-cle-de-test-0123"}, headers=H).status_code == 200
+        c.post("/api/ia/externes/gemini", json={"modele": "grok-4.7"}, headers=H)
+        assert parler(vierge, "note : le rendez-vous est jeudi") == "C'est noté."
+    renvoye = [a for d in recus for m in d["messages"] for a in m.get("tool_calls") or []]
+    assert renvoye and all(a["extra_content"]["google"]["thought_signature"] == "sig-du-premier" for a in renvoye)
+    # Un appel que Gemini n'a pas écrit (autre modèle) part avec la valeur prévue ; les autres fournisseurs ne voient rien.
+    etranger = {"role": "assistant", "content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "f", "arguments": "{}"}},
+                                                                   {"id": "y", "type": "function", "function": {"name": "f", "arguments": "{}"}}]}
+    pour_gemini = module_ia.IA._nettoyer(etranger, "gemini")["tool_calls"]
+    assert pour_gemini[0]["extra_content"]["google"]["thought_signature"] == module_ia.SIGNATURE_ABSENTE and "extra_content" not in pour_gemini[1]
+    signe = {**etranger, "tool_calls": [renvoye[0]]}
+    assert "extra_content" not in module_ia.IA._nettoyer(signe, "grok")["tool_calls"][0]
+
+
 # --- le PC (C3) ------------------------------------------------------------------------------------
 
 def pc(tmp_path, monkeypatch, memoire, *cartes, disque=500) -> dict:

@@ -99,6 +99,10 @@ def effacer_partiel(dossier: Path) -> None:
 
 
 NOUVEL_ESSAI = 2.0           # secondes avant le second essai d'une IA en ligne
+# Gemini (depuis la 3) signe sa réflexion sur le premier appel d'outil d'une réponse et refuse la suite (erreur 400) si cette
+# signature ne lui revient pas, dans le champ « extra_content » de l'appel. Un appel qu'il n'a pas écrit (autre modèle, ancien
+# historique) porte à la place la valeur que sa documentation prévoit pour ce cas.
+SIGNATURE_ABSENTE = "skip_thought_signature_validator"
 
 
 class ErreurIA(ValueError):
@@ -906,7 +910,7 @@ class IA:
             raise ErreurIA(f"plafond du jour atteint pour {nom} ({e['max_par_jour']} réponses)")
         if depasse := self.budget_atteint():
             raise ErreurIA(f"{nom} : {depasse}")
-        corps = {"model": e["modele"], "messages": [self._nettoyer(m) for m in messages],
+        corps = {"model": e["modele"], "messages": [self._nettoyer(m, f) for m in messages],
                  FOURNISSEURS[f].get("plafond", "max_tokens"): max_tokens or MAX_TOKENS}
         if outils:
             corps["tools"] = outils
@@ -947,7 +951,8 @@ class IA:
         brut = ((d.get("choices") or [{}])[0]).get("message") or {}
         message = {"role": "assistant", "content": str(brut.get("content") or "")}
         appels = [{"id": a.get("id") or "api-" + secrets.token_hex(6), "type": "function",
-                   "function": {"name": a["function"]["name"], "arguments": a["function"].get("arguments") or "{}"}}
+                   "function": {"name": a["function"]["name"], "arguments": a["function"].get("arguments") or "{}"},
+                   **({"extra_content": a["extra_content"]} if isinstance(a.get("extra_content"), dict) else {})}
                   for a in brut.get("tool_calls") or [] if (a.get("function") or {}).get("name")]
         if appels:
             message["tool_calls"] = appels
@@ -961,11 +966,18 @@ class IA:
         return Reponse(message, "tool_calls" if appels else "stop", timings, time.monotonic() - debut)
 
     @staticmethod
-    def _nettoyer(m: dict) -> dict:
-        """Seulement les champs du format OpenAI (pas de réflexion ni de champs propres à llama.cpp)."""
+    def _nettoyer(m: dict, f: str = "") -> dict:
+        """Seulement les champs du format OpenAI (pas de réflexion ni de champs propres à llama.cpp), plus la signature
+        des appels d'outils pour Gemini, qui l'exige."""
         out = {"role": m["role"], "content": m.get("content") if m.get("content") is not None else ""}
         if m.get("tool_calls"):
             out["tool_calls"] = [{"id": a.get("id"), "type": "function", "function": a["function"]} for a in m["tool_calls"]]
+            if f == "gemini":
+                for i, (a, x) in enumerate(zip(m["tool_calls"], out["tool_calls"])):
+                    if isinstance(a.get("extra_content"), dict):
+                        x["extra_content"] = a["extra_content"]
+                    elif i == 0:
+                        x["extra_content"] = {"google": {"thought_signature": SIGNATURE_ABSENTE}}
         if m["role"] == "tool":
             out["tool_call_id"] = m.get("tool_call_id", "")
         return out
