@@ -329,3 +329,18 @@ def test_langue_ecrite_dans_la_page(g):
         g.reglages.regler_langue("en")
         assert '<html lang="en" data-langue="en">' in client.get("/").text
         assert "Something new in Flamou." in client.get("/sw.js").text
+
+
+def test_le_navigateur_ne_propose_pas_de_traduire():
+    """Flamou a son propre choix de langue : Chromium en anglais proposait de traduire à chaque ouverture."""
+    from pathlib import Path
+    assert '<meta name="google" content="notranslate">' in Path("guilde/web/statique/index.html").read_text(encoding="utf-8")
+
+
+def test_la_barre_de_la_fenetre_a_la_couleur_de_la_barre_laterale():
+    import re
+    from pathlib import Path
+    html, css = (Path("guilde/web/statique") / "index.html", Path("guilde/web/statique") / "app.css")
+    cote = re.search(r"--cote-fond: (#\w{6})", css.read_text(encoding="utf-8"))[1]
+    couleurs = re.findall(r'<meta name="theme-color" content="(#\w{6})"( media="\(min-width: 900px\)")?>', html.read_text(encoding="utf-8"))
+    assert couleurs[0][0] == cote and couleurs[0][1] and not couleurs[-1][1]      # le téléphone garde la sienne

@@ -1,0 +1,70 @@
+/* Les agents au travail sur le bureau (presence-bureau.js). Seulement transform et opacity : la fenêtre couvre tout l'écran. */
+.sb-monde { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 40; }
+.sb-acteur { position: absolute; left: 0; top: 0; width: 168px; height: 132px; will-change: transform; }
+.sb-corps { position: absolute; left: 42px; bottom: 8px; width: 84px; height: 84px; transform-origin: 50% 100%; transition: transform .35s ease; }
+.sb-etabli:not(.sb-marche):not(.sb-ailleurs) .sb-corps { transform: translateY(-20px); }
+.sb-corps { pointer-events: auto; cursor: pointer; }
+.sb-acteur:not(.sb-marche) .sb-corps:hover { transform: scale(1.08); }
+.sb-etabli:not(.sb-marche):not(.sb-ailleurs) .sb-corps:hover { transform: translateY(-20px) scale(1.08); }
+.sb-ombre { position: absolute; left: 48px; bottom: 3px; width: 72px; height: 12px; border-radius: 50%; background: radial-gradient(ellipse, rgba(3, 5, 12, .5), transparent 70%); }
+.sb-marche .sb-corps { animation: sb-pas .42s ease-in-out infinite; }
+.sb-table { position: absolute; left: 38px; bottom: 4px; width: 92px; height: 48px; opacity: 0; transform: translateY(10px) scale(.86); transform-origin: 50% 100%; transition: opacity .22s ease, transform .3s cubic-bezier(.2, 1.3, .4, 1); }
+.sb-table::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-radius: 4px; background: linear-gradient(#B9794A, #8A5238); box-shadow: 0 4px 10px rgba(3, 5, 12, .45); }
+.sb-etabli:not(.sb-marche):not(.sb-ailleurs) .sb-table { opacity: 1; transform: none; }
+.sb-accessoire { position: absolute; left: 16px; bottom: 8px; width: 60px; height: 41px; }
+.sb-accessoire svg, .sb-feuille svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.sb-bulle { position: absolute; left: 50%; bottom: 100px; transform: translateX(-50%); width: max-content; max-width: 166px; padding: 8px 12px; border-radius: 14px; box-sizing: border-box; background: #FFF7EA; border: 2px solid #24150C; color: #24150C; font-size: 13.5px; font-weight: 600; line-height: 1.3; text-align: center; transition: opacity .2s ease, transform .2s ease, bottom .3s ease; }
+.sb-etabli:not(.sb-marche):not(.sb-ailleurs) .sb-bulle { bottom: 118px; }
+.sb-etabli .deco { display: none; }      /* l'accessoire dit déjà ce qu'il fait */
+.sb-bulle > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-bulle::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 10px; height: 10px; box-sizing: border-box; background: #FFF7EA; border: solid #24150C; border-width: 0 2px 2px 0; transform: translateX(-50%) rotate(45deg); }
+.sb-nom { font-size: 12px; font-weight: 700; color: #9A4A12; }
+.sb-detail { font-size: 12.5px; font-weight: 500; color: #5A4636; }
+.sb-detail:empty { display: none; }
+.sb-muet .sb-bulle { opacity: 0; transform: translateX(-50%) translateY(6px); }
+.sb-coche { position: absolute; left: 104px; bottom: 72px; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); opacity: 0; transform: scale(.3); transition: opacity .2s ease, transform .35s cubic-bezier(.2, 1.7, .4, 1); }
+.sb-coche path { fill: none; stroke: #0E1424; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sb-fini .sb-coche { opacity: 1; transform: none; }
+.sb-feuille { position: absolute; left: 0; top: 0; width: 40px; height: 28px; will-change: transform; }
+.sb-cible { position: absolute; border-radius: 10px; border: 2px solid var(--flamme); box-sizing: border-box; box-shadow: 0 0 0 4px rgba(255, 176, 58, .2); }
+.sb-cible::after { content: ""; position: absolute; inset: -2px; border-radius: 10px; border: 2px solid var(--flamme); animation: sb-cible 1.1s ease-out 2; opacity: 0; }
+
+/* En pause : presence-bureau.js les fait avancer lui-même, à 13 images par seconde (81 % d'un cœur sinon). */
+.sb-accessoire *, .sb-acteur .avatar, .sb-acteur .avatar * { animation-play-state: paused !important; }
+.sb-ligne { transform-box: fill-box; transform-origin: 0 50%; animation: sb-ligne 2.4s ease-in-out calc(var(--i) * .28s) infinite; }
+.sb-curseur { animation: sb-curseur 2.2s ease-in-out infinite; }
+.sb-tourne { animation: sb-tourne 4s linear infinite; }
+.sb-balaye { animation: sb-balaye 2.4s ease-in-out infinite; }
+.sb-plume { animation: sb-plume 1.2s ease-in-out infinite; }
+.sb-page { transform-origin: 32px 20px; animation: sb-page 2.8s ease-in-out infinite; }
+.sb-derive { animation: sb-derive 3.4s ease-in-out infinite; }
+.sb-lettre { animation: sb-lettre 2.4s ease-in-out infinite; }
+.sb-touche { transform-box: fill-box; transform-origin: center; animation: sb-touche 1.3s ease-out infinite; }
+.sb-parle { transform-box: fill-box; transform-origin: 20% 100%; animation: sb-parle 2.4s ease-in-out infinite; }
+.sb-reponse { animation-delay: 1.2s; }
+.sb-bouton { animation: sb-bouton 1.8s ease calc(var(--i) * .2s) infinite; }
+.sb-scan { animation: sb-scan 2s ease-in-out infinite alternate; }
+.sb-cube { transform-box: fill-box; transform-origin: center; animation: sb-cube 2.4s ease-in-out infinite; }
+.sb-frappe { transform-origin: 20px 28px; animation: sb-frappe .9s cubic-bezier(.5, 0, .9, .6) infinite; }
+.sb-etincelle { animation: sb-etincelle .9s ease-out infinite; }
+
+@keyframes sb-pas { 0%, 100% { transform: rotate(calc(var(--sens, 1) * 2deg)); } 25% { transform: translateY(-7px) rotate(calc(var(--sens, 1) * 7deg)); } 50% { transform: rotate(calc(var(--sens, 1) * 2deg)); } 75% { transform: translateY(-7px) rotate(calc(var(--sens, 1) * -3deg)); } }
+@keyframes sb-cible { from { transform: scale(1); opacity: 1; } to { transform: scale(1.12); opacity: 0; } }
+@keyframes sb-ligne { 0%, 12% { transform: scaleX(0); } 45%, 88% { transform: scaleX(1); } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes sb-curseur { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(10px, -4px); } }
+@keyframes sb-tourne { to { transform: rotate(360deg); } }
+@keyframes sb-balaye { 0%, 100% { transform: translate(-8px, 2px); } 50% { transform: translate(9px, -2px); } }
+@keyframes sb-plume { 0%, 100% { transform: translate(-11px, 0); } 50% { transform: translate(2px, -1px); } }
+@keyframes sb-page { 0%, 25% { transform: scaleX(1); } 60%, 80% { transform: scaleX(-1); } 81%, 100% { transform: scaleX(1); } }
+@keyframes sb-derive { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(3px); } }
+@keyframes sb-lettre { 0%, 20%, 100% { transform: translateY(9px); } 50%, 75% { transform: translateY(-4px); } }
+@keyframes sb-touche { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes sb-parle { 0%, 55%, 100% { transform: scale(.92); opacity: .65; } 20% { transform: scale(1.04); opacity: 1; } }
+@keyframes sb-bouton { 0%, 12%, 100% { fill: #FFF3E2; } 6% { fill: #FFB03A; } }
+@keyframes sb-scan { to { transform: translateY(23px); } }
+@keyframes sb-cube { 0%, 100% { transform: translateY(1px) scaleX(1); } 50% { transform: translateY(-3px) scaleX(.86); } }
+@keyframes sb-frappe { 0%, 100% { transform: rotate(-26deg); } 55% { transform: rotate(8deg); } }
+@keyframes sb-etincelle { 0%, 52% { transform: translateY(4px); opacity: 0; } 60% { opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
+
+body.moins-animations .sb-monde * { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .sb-monde * { animation: none !important; transition: none !important; } }

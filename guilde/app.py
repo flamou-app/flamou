@@ -47,6 +47,7 @@ from .memoire.carnet import Carnet
 from .reglages import Reglages
 from .reserve import Reserve
 from .retours import RetoursImpression
+from .secours import Secours
 from .memoire.identite import Identites
 from .orchestrateur import Orchestrateur
 from .outils import ContexteTour, Outils
@@ -132,6 +133,8 @@ class Guilde:
         return r
 
     def fermer(self) -> None:
+        if self.ia is not None:
+            self.ia.attendre_reprise()         # elle lit la base : pas après sa fermeture
         if self.outils.mcp:
             self.outils.mcp.fermer()
         if self.outils.comptes:
@@ -184,8 +187,12 @@ def ouvrir(cfg: Config | None = None, llm: ClientLLM | None = None) -> Guilde:
     outils.retours = RetoursImpression(base, souvenirs, mcp)
     equipe.choix_ia = moteur.claude
     moteur.claude.externes = ia
+    moteur.claude.secours = Secours(ia, moteur.claude, base)
     ia.sur_alerte = lambda texte: equipe.prevenir(f"Message de {PRODUIT} : {texte}")
     moteur.nom_local = lambda: ia.nom_local(mode.etat().get("fichier")) or "Le modèle local"
+    # Profil « petit modèle » (outils.py) : le fichier du modèle en service (/props, ne le réveille pas) et le dernier
+    # contexte connu (gardé même quand le modèle ne répond pas : la liste d'outils ne bouge pas pour rien).
+    outils.modele_local = lambda: ((e := mode.etat()).get("fichier") or ia.nom_local(e.get("fichier")), cfg.contexte_local)
     outils.comptes = Comptes(cfg.donnees, trousseau)
     outils.projets.trousseau = trousseau            # jeton GitHub (demandes de fusion)
     outils.demandes = Demandes(outils.projets)

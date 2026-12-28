@@ -39,6 +39,18 @@ class EtatIA:
         return ok
 
     def lire(self) -> dict:
+        """L'état, et de quoi mettre le modèle de secours en route quand celui de ce PC ne répond pas (secours.py)."""
+        e = self._lire()
+        claude = getattr(self.g, "claude", None)
+        secours = getattr(claude, "secours", None)
+        if secours is None or e["code"] not in ("panne", "occupe", "arrete"):
+            return e
+        lg = self.g.reglages.langue() if getattr(self.g, "reglages", None) else i18n.langue_active()
+        if (b := secours.bouton()) and not any(x.get("id") == b.get("id") and x["action"] == b["action"] for x in e["boutons"]):
+            e["boutons"].append({**b, "texte": i18n.t("etat_ia.btn_secours", lg, nom=b["nom"])})
+        return {**e, "secours": {"nom": secours.nom(), "accords": secours.accords(), "d_office": secours.config()["sans_demander"] and bool(secours.en_ligne())}}
+
+    def _lire(self) -> dict:
         g, ia = self.g, self.g.ia
         lg = g.reglages.langue() if getattr(g, "reglages", None) else i18n.langue_active()
         tr = lambda cle, **kw: i18n.t(cle, lg, **kw)

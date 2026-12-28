@@ -10,6 +10,9 @@
 |---|---|
 | [Essayer la bêta](BETA.md) | Installer, quoi essayer, signaler un problème, désinstaller |
 | [Modèles conseillés](MODELES-CONSEILLES.md) | Quelle IA pour quel PC, et pourquoi |
+| [Barre rapide](BARRE.md) | Parler à un agent depuis n'importe quelle application, par un raccourci clavier |
+| [Montre-moi](MONTRE.md) | Poser une question sur une zone de l'écran, être guidé pas à pas |
+| [Réponses visuelles](VISUELS.md) | Graphiques, schémas, frises et quiz dessinés dans la conversation |
 | [Accès à distance](TAILSCALE.md) | Ouvrir Flamou sur son téléphone par Tailscale |
 | [Téléphone Android](TELEPHONE.md) | Laisser un agent lire et utiliser le téléphone |
 | [Dictée](DICTEE-DIRECT.md) et [voix](VOIX.md) | Parler à ses agents et les écouter, en local |
@@ -33,6 +36,7 @@
 | [Commandes, dossiers et tests](COMMANDES.md) | Installer depuis le code et travailler dessus |
 | [Installateurs](INSTALLATEURS.md) | Fabriquer les paquets Windows et Linux |
 | [Essais sous Windows](ESSAIS-WINDOWS.md) | Ce qui a été essayé, ce qui reste à essayer |
+| [Écrire une annonce](NOUVEAUTES.md) | Mettre en avant une nouveauté ou une astuce dans la prochaine mise à jour |
 | [Sons](SONS.md) | Les sons, leur origine et leur licence |
 | [Composants et licences](../COMPOSANTS.md) | Ce que Flamou contient, et sous quelles licences |
 | [Contribuer](../CONTRIBUER.md) | Proposer une idée ou un changement |

@@ -6,6 +6,8 @@
   le PC et le téléphone). Une tâche suit la conversation d'où elle vient. Éteints au départ.
 """
 
+import re
+
 from . import profils
 from .reglages import NIVEAUX
 
@@ -39,6 +41,47 @@ def actifs(base, fils, fil_id: str) -> dict:
     etat = base.lire_etat(_cle(racine), {})
     etat = etat if isinstance(etat, dict) else {}
     return {c: etat.get(c) is True for c in CHAMPS}
+
+
+# « Cherche la météo », « search the web for… » : l'utilisateur demande lui-même d'aller sur Internet. Ses affaires à lui (mails,
+# fichiers, souvenirs…) se cherchent ailleurs.
+_WEB = re.compile(r"\b(?:sur|dans|on|in|the)\s+(?:le\s+|the\s+)?(?:web|internet|net|google)\b|\ben\s+ligne\b|\bonline\b|\bsearch the web\b", re.I)
+_CHERCHE = re.compile(r"(?:^|[.!?,;:\n]\s*|\b(?:peux|peut|pourrais|veux|voudrais|aimerais|va|vas|can you|could you|please|et)\b[^.!?\n]{0,25})"
+                      r"\b(?:re)?cherche[rsz]?\b|(?:^|[.!?\n]\s*|\b(?:can you|could you|please)\s+)(?:search|look up|find out)\b", re.I)
+_VERBE = re.compile(r"\b(?:(?:re)?cherche|regarde|vérifie|verifie|trouve|renseigne|look|check|find|search)", re.I)
+_DU_MOMENT = re.compile(r"\b(?:météo|meteo|actualités?|dernières nouvelles|weather|forecast|latest news)\b", re.I)
+_A_LUI = re.compile(r"\b(?:mails?|e-?mails?|courriers?|messages?|fichiers?|dossiers?|documents?|notes?|souvenirs?|mémoires?|agendas?|"
+                    r"conversations?|projets?|code|dépôt|téléphone|contacts?|photos?|pc|ordinateur|disque|files?|folders?|inbox|"
+                    r"memory|memories|calendar|project|phone|computer|repo)\b", re.I)
+_SANS = re.compile(r"\b(?:sans|pas|jamais|don'?t|do not|without|never)\b[^.!?\n]{0,30}\b(?:re)?(?:cherche|search|internet|web|en ligne|online)", re.I)
+
+
+def demande_une_recherche(texte: str) -> bool:
+    """L'utilisateur demande-t-il, dans ces mots, une recherche sur Internet ?"""
+    texte = str(texte or "")[:600].replace("’", "'")
+    if _SANS.search(texte):
+        return False
+    if _WEB.search(texte) and _VERBE.search(texte):
+        return True
+    if _CHERCHE.search(texte):
+        return not _A_LUI.search(texte)
+    return bool(_DU_MOMENT.search(texte) and not _A_LUI.search(texte)
+                and re.search(r"\?|^\s*(?:quel|donne|dis|montre|what|give|show|tell)", texte, re.I))
+
+
+def ouvrir_le_web(base, fils, fil_id: str) -> None:
+    """Une recherche demandée dans cette conversation : les outils web y restent, sans obliger à chercher à chaque message."""
+    cle = f"web_demande:{fils.racine(fils.obtenir(fil_id)).id}"
+    if base.lire_etat(cle, False) is not True:
+        base.ecrire_etat(cle, True)
+
+
+def web_ouvert(base, fils, fil_id: str) -> bool:
+    try:
+        racine = fils.racine(fils.obtenir(fil_id)).id
+    except KeyError:
+        return False
+    return actifs(base, fils, fil_id)["recherche_en_ligne"] or base.lire_etat(f"web_demande:{racine}", False) is True
 
 
 def _membres(g, fil) -> list[str]:

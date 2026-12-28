@@ -2,7 +2,7 @@
 // le babil des agents qui se parlent entre eux, le zip de la tente. La clochette, le message et le babil sont synthétisés ici (Web Audio) ;
 // le zip est un enregistrement CC0 (sons/zip-tente.ogg), joué tel quel ; le hibou et les pas aussi
 // (sons/hibou.ogg, sons/pas-herbe.ogg). Les grillons (sons/grillons.ogg) ne sont plus joués, comme le feu. Sources et licences : la note sur les sons, dans docs.
-// Rien ne joue avant le premier geste (règle des navigateurs), ni onglet caché, ni coupé (réglage mémorisé sur l'appareil).
+// Rien ne joue avant le premier geste (règle des navigateurs), ni page réduite ou derrière une autre fenêtre (sauf un rappel), ni coupé (réglage mémorisé sur l'appareil).
 // Animations coupées (mode calme) : l'ambiance se tait, les signaux restent. Chaque son varie un peu et ne part jamais en rafale.
 
 const hasard = (a, b) => a + Math.random() * (b - a);
@@ -325,17 +325,33 @@ function creer() {
 // Au premier geste (et aux suivants : Android peut interrompre le son, un appel par exemple), le son s'éveille.
 function reveiller() {
   if (S.coupe || document.hidden) return;
+  S.absent = false;      // un geste dans la page : elle est devant
   S.ctx ||= creer();
   if (S.ctx && S.ctx.state !== "running") S.ctx.resume().catch(() => {});
   if (S.ctx) for (const nom of Object.keys(FICHIERS)) charger(nom);
 }
 for (const g of ["pointerdown", "pointerup", "touchend", "keydown", "click"]) addEventListener(g, reveiller, { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => {
-  if (!S.ctx) return;
-  if (document.hidden) S.ctx.suspend().catch(() => {});
-  else if (!S.coupe) S.ctx.resume().catch(() => {});
+  absent(document.hidden);
 });
-const actif = () => !!S.ctx && S.ctx.state === "running" && !S.coupe && !document.hidden;
+// Page réduite ou derrière une autre fenêtre : tout se tait, et reprend au retour (app.js le dit).
+export function absent(oui) {
+  S.absent = !!oui;
+  if (!S.ctx || S.sonneRappel) return;
+  if (oui || document.hidden) S.ctx.suspend().catch(() => {});
+  else if (!S.coupe) S.ctx.resume().catch(() => {});
+}
+// Un rappel, ou une réponse finie, sonne même page réduite : c'est ce que tu attends. Puis le silence revient.
+function appeler(son, cle, ici) {
+  if (!S.ctx || S.coupe || !(S.absent || document.hidden)) return ici();
+  if (!libre(cle)) return;
+  clearTimeout(S.sonneRappel);
+  S.sonneRappel = setTimeout(() => { S.sonneRappel = 0; absent(S.absent || document.hidden); }, 3500);
+  S.ctx.resume().then(() => { const [c, g, t] = poser("interface"); son(c, g, t); }).catch(() => {});
+}
+export const rappel = () => appeler(clochette, ["validation", 4000], validation);
+export const fini = (tache) => (tache ? appeler(etincelles, ["tacheFinie", 3000], tacheFinie) : appeler(carillon, ["message", 1500], message));
+const actif = () => !!S.ctx && S.ctx.state === "running" && !S.coupe && !document.hidden && !S.absent;
 
 // L'ambiance (le hibou, de temps en temps) tourne tant que le son est là et que le mode calme est éteint ; elle arrive et s'en va en fondu.
 // Les grillons (grillons.ogg) ne sont plus lancés : retirés à la demande. Le fichier et jouerGrillons restent.
@@ -441,7 +457,7 @@ export const clic = () => jouerSon("clic", "interface", brindille, 140);
 export const envoi = () => jouerSon("envoi", "interface", envoiChoisi, 400);
 export const erreur = () => jouerSon("erreur", "interface", erreurDouce, 1500);
 export const tacheFinie = () => jouerSon("tache", "interface", etincelles, 3000, true);
-export const reflechit = () => jouerSon("reflexion", "agents", reflexionChoisie, 14000, true);
+export const ecrit = () => jouerSon("reflexion", "agents", reflexionChoisie, 3000, true);      // il a fini de chercher et écrit sa réponse
 export const dort = () => jouerSon("sommeil", "agents", sommeil, 8000, true);
 
 // Le clic de brindille, seulement sur quelques actions qui décident ou lancent quelque chose, jamais sur chaque bouton
@@ -451,24 +467,14 @@ document.addEventListener("click", (e) => {
   if (e.target instanceof Element && e.target.closest(ACTIONS_BRINDILLE)) clic();
 }, { capture: true, passive: true });
 
-// Les états des agents, tels que le serveur les donne (évènement « etat ») : la réflexion tant qu'un agent travaille vraiment,
-// le sommeil quand un agent passe à « dort » (désactivé : l'avatar se couche et respire lentement).
-const TRAVAILLE = ["reflechit", "ecrit", "navigue", "range"];
-let avantEtats = null, prochaineReflexion = 0;
+// Les états des agents, tels que le serveur les donne (évènement « etat ») : le sommeil quand un agent passe à « dort »
+// (désactivé : l'avatar se couche et respire lentement). Pendant qu'il cherche ou réfléchit, aucun son.
+let avantEtats = null;
 export function etats(agents = {}) {
   const avant = avantEtats;
   avantEtats = { ...agents };
-  if (!avant) return;      // le premier état reçu : rien ne vient de changer
-  if (Object.keys(agents).some((id) => agents[id] === "dort" && avant[id] && avant[id] !== "dort")) dort();
-  if (!Object.values(agents).some((e) => TRAVAILLE.includes(e))) prochaineReflexion = 0;
-  else if (!prochaineReflexion) prochaineReflexion = performance.now() + hasard(2500, 6000);      // pas dès qu'il commence : il réfléchit un moment
+  if (avant && Object.keys(agents).some((id) => agents[id] === "dort" && avant[id] && avant[id] !== "dort")) dort();
 }
-// Le serveur n'envoie l'état que lorsqu'il change : tant qu'un agent travaille, c'est cette horloge qui espace les froissements.
-setInterval(() => {
-  if (!prochaineReflexion || !avantEtats || !Object.values(avantEtats).some((e) => TRAVAILLE.includes(e))) return;
-  const maintenant = performance.now();
-  if (maintenant >= prochaineReflexion && reflechit()) prochaineReflexion = maintenant + hasard(14000, 26000);
-}, 1000);
 
 // Les pas d'un agent qui marche : bus des agents, volume général, couper, onglet caché. Muets en mode calme (les avatars sont immobiles).
 // Un seul passage à la fois, pas plus d'un toutes les 300 ms. Appelé nulle part pour l'instant.

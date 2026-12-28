@@ -190,3 +190,53 @@ def test_options_du_moteur_avec_reserve(g, tmp_path):
     import stat
     if os.name != "nt":
         assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
+
+
+def test_un_seul_socle_par_agent(r):
+    """Sa fiche ou ses outils ont changé : l'ancien socle ne resservira plus, il quitte le disque."""
+    jouer(r, 0, "a|1", conv("a", "un"))
+    jouer(r, 1, "b|1", conv("b", "un"))
+    r.oublier_places()
+    assert jouer(r, 0, "a|1", conv("a, fiche corrigée", "un")) == "socle lu"
+    socles = [x for x in r._lire_index().values() if x["genre"] == "socle"]
+    assert sorted(x["agent"] for x in socles) == ["a", "b"]
+    assert {f.name for f in r.dossier.glob("*.etat")} == set(r._lire_index())
+
+
+def test_nombre_d_etats_plafonne(r, monkeypatch):
+    monkeypatch.setattr(reserve, "MAX_ETATS", 5)
+    monkeypatch.setattr(reserve, "MAX_CONVERSATIONS", 2)
+    for i in range(4):                                   # 4 conversations chassées tour à tour de la même place
+        jouer(r, 0, f"a|{i}", conv("a", f"conversation {i}"))
+    jouer(r, 0, "b|0", conv("b", "un"))
+    index = r._lire_index()
+    conversations = sorted(x["cle"] for x in index.values() if x["genre"] == "conversation")
+    assert conversations == ["a|2", "a|3"]               # les plus récentes
+    for i in range(5):
+        jouer(r, 1, f"c{i}|1", conv(f"c{i}", "un"))
+    assert len(r._lire_index()) <= 5 and {f.name for f in r.dossier.glob("*.etat")} == set(r._lire_index())
+
+
+def test_deja_lu_par_la_place(r):
+    jouer(r, 0, "a|1", conv("a", "un"), jetons=9000)
+    assert r.deja_lu(0, "a|1") == 9000 and r.deja_lu(0, "b|1") == 0 and r.deja_lu(3, "a|1") == 0
+
+
+def test_rechauffage_repart_de_ce_qui_est_repris(g, faux, monkeypatch):
+    """Une conversation reprise de la réserve n'est pas relue depuis le début à la lecture d'avance."""
+    vus = {}
+
+    class Stub:
+        places = {}
+        def preparer(self, *a, **k): return "conversation"
+        def deja_lu(self, slot, cle): return 777 if cle == "majordome|prive:majordome" else 0
+        def noter(self, *a, **k): pass
+
+    def rechauffer(messages, outils, reglage, tranche, annulation=None, slot=None, deja=0):
+        vus["deja"] = deja
+        return {"jetons": 1000, "lus": 223, "repris": 777, "ms": 1.0, "complet": True}
+    monkeypatch.setattr(g.moteur, "reserve", Stub())
+    monkeypatch.setattr(faux, "rechauffer", rechauffer)
+    monkeypatch.setattr(g.base, "mesurer", lambda *a, **k: None)
+    g.moteur.rechauffer("majordome", "prive:majordome")
+    assert vus["deja"] == 777

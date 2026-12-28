@@ -17,6 +17,7 @@ from .config import Config
 from .fichiers import maintenant
 from .fiches import charger_agent, lister_agents
 from .fils import Fil, Fils
+from . import pannes
 from .reglages import Reglages
 
 MAX_INTERVENTIONS = 6      # réponses d'agents par débat, après un message de l'utilisateur
@@ -791,15 +792,16 @@ class Equipe:
             n = int(fil_id.split(":", 1)[1])
             t = self.tache(n)
             if t and t["statut"] in STATUTS_OUVERTS:
-                self.bloquer(n, f"erreur technique chez {agent} : {erreur[:160]}")
+                self.bloquer(n, f"{self.nom('agent:' + agent)} n'a pas pu continuer. {pannes.expliquer(erreur)[0]}")
             return
         if fil_id and fil_id.startswith("dm:"):
             # Un collègue attend peut-être cette réponse pour reprendre son travail : il l'apprend tout de suite.
             self._renvoyer_reponse_dm(self.fils.obtenir(fil_id), f"agent:{agent}",
                                       "(je n'ai pas pu répondre, erreur technique : fais sans moi, ou demande à un autre)")
         if fil_id:
-            self.publier(fil_id, "guilde", f"{self.nom('agent:' + agent)} n'a pas pu répondre (erreur technique : "
-                                          f"{erreur[:160]}). Détails : Profil › Journal d'audit.", cibles=[])
+            qui = self.nom("agent:" + agent)
+            self.publier(fil_id, "guilde", f"{qui} n'a pas pu répondre. {pannes.expliquer(erreur)[0]}", cibles=[],
+                         meta={"panne": {"qui": qui, "agent": agent, "detail": erreur[:600]}})
 
     def suivre_tache(self, agent: str, fil_id: str, histo_avant: int, texte: str = "", externe: bool = False) -> None:
         """Après un tour dans le fil d'une tâche : si le responsable n'a ni passé la main ni rien signalé,

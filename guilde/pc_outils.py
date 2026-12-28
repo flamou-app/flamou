@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 
-from . import bac, systeme
+from . import bac, meteo, systeme
 from .navigateur import guilde_elle_meme
 
 IGNORER_DOSSIERS = frozenset({".git", "node_modules", "__pycache__", ".venv", ".mypy_cache", ".pytest_cache"})
@@ -618,6 +618,8 @@ def web_chercher(requete: str, limite: int = 5) -> dict:
         resultats = _chercher_bing_rss(client, q, limite)
         if not resultats:
             resultats = _chercher_ddg_html(client, q, limite)
+        if temps := meteo.previsions(q, client):
+            resultats = [temps, *resultats[:limite - 1]]
     return {"requete": q, "resultats": resultats, "total": len(resultats)}
 
 

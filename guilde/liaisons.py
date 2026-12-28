@@ -79,7 +79,7 @@ class ClientCompatible(ClientLLM):
     def discuter(self, messages, outils=None, reglage="courant", max_tokens=None, sur_texte=None, annulation=None, slot=None):
         return super().discuter([_propre(m) for m in messages], outils, reglage, max_tokens, sur_texte, annulation, None)
 
-    def rechauffer(self, messages, outils, reglage, tranche, annulation=None, slot=None) -> dict:
+    def rechauffer(self, messages, outils, reglage, tranche, annulation=None, slot=None, deja=0) -> dict:
         return {"jetons": 0, "lus": 0, "repris": 0, "ms": 0.0, "complet": True}     # l'autre logiciel gère son cache
 
     def decrire(self, image: str, consigne: str, max_tokens: int = 200, delai: float = 150.0) -> str:
@@ -229,7 +229,7 @@ class ClientCle:
         except ValueError as e:
             raise ErreurModele(f"JSON invalide : {e}") from e
 
-    def rechauffer(self, messages, outils, reglage, tranche, annulation=None, slot=None) -> dict:
+    def rechauffer(self, messages, outils, reglage, tranche, annulation=None, slot=None, deja=0) -> dict:
         return {"jetons": 0, "lus": 0, "repris": 0, "ms": 0.0, "complet": True}
 
     def fermer(self) -> None:

@@ -1,0 +1,74 @@
+/* « Montre-moi » (montre.js) : l'écran figé où l'on entoure une zone, et le panneau du guide. */
+.montre-page { margin: 0; overflow: hidden; background: #0A0E18; }
+html:has(.montre-page.panneau), .montre-page.panneau { background: transparent !important; }
+#montre { position: fixed; inset: 0; }
+.mo-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.mo-voile { position: absolute; inset: 0; cursor: crosshair; background: rgba(6, 9, 18, .42); touch-action: none; }
+.mo-voile.choisi { background: none; }
+.mo-zone { position: absolute; border: 2px solid var(--flamme); border-radius: 6px; box-shadow: 0 0 0 9999px rgba(6, 9, 18, .55); pointer-events: none; }
+.mo-aide, .mo-carte, .mo-panneau { background: rgba(16, 21, 34, .97); border: 1px solid rgba(255, 232, 205, .16); border-radius: 16px; color: var(--creme); box-shadow: 0 16px 40px rgba(3, 5, 12, .5); }
+.mo-aide { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); padding: 14px 18px; max-width: min(640px, 90vw); text-align: center; cursor: default; }
+.mo-aide h1 { font-size: 17px; margin: 0 0 4px; }
+.mo-aide p { margin: 0; color: var(--doux); font-size: 13.5px; }
+.mo-guides { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; max-height: 132px; overflow: auto; }
+.mo-guides span { display: inline-flex; }
+.mo-guides .bouton:first-child { border-radius: 10px 0 0 10px; }
+.mo-guides .bouton + .bouton { border-radius: 0 10px 10px 0; padding-inline: 10px; }
+.mo-carte { position: absolute; width: min(440px, 92vw); box-sizing: border-box; padding: 14px; max-height: 76vh; overflow: auto; }
+.mo-carte textarea { width: 100%; box-sizing: border-box; min-height: 62px; resize: none; border-radius: 10px; padding: 10px 12px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 232, 205, .18); color: inherit; font: inherit; font-size: 15px; }
+.mo-croix { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--doux); font-size: 22px; line-height: 1; cursor: pointer; }
+.mo-croix:hover { background: rgba(255, 243, 226, .1); color: var(--creme); } .mo-croix:focus-visible { outline: 2px solid var(--flamme); }
+.mo-agents legend { padding-right: 40px !important; min-height: 26px; }
+.mo-carte textarea:focus-visible { outline: 2px solid var(--flamme); outline-offset: 1px; }
+.mo-agents { border: 0; margin: 0 0 10px; padding: 0; }
+.mo-agents legend { padding: 0; margin-bottom: 6px; font-size: 13.5px; color: var(--doux); } .mo-agents legend b { color: var(--creme); font-weight: 600; }
+.mo-agents div { display: flex; flex-wrap: wrap; gap: 2px; max-height: 96px; overflow-y: auto; }
+.mo-agents label { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; border: 2px solid transparent; box-sizing: border-box; cursor: pointer; opacity: .62; }
+.mo-agents label:hover { opacity: 1; background: rgba(255, 243, 226, .08); }
+.mo-agents label:has(:checked) { opacity: 1; border-color: var(--flamme); background: rgba(255, 176, 58, .14); }
+.mo-agents label:has(:focus-visible) { outline: 2px solid var(--creme); outline-offset: 1px; }
+.mo-agents input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.mo-etat { margin: 8px 0 0; font-size: 13.5px; color: var(--doux); }
+.mo-etat.erreur, .mo-alerte { color: var(--danger); }
+.mo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mo-panneau { box-shadow: none; box-sizing: border-box; margin: 4px; padding: 14px 16px; transition: opacity .12s; }
+.mo-panneau h1 { font-size: 12.5px; font-weight: 600; margin: 0 0 6px; color: var(--flamme); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-conseil { margin: 0; font-size: 15px; line-height: 1.42; }
+.mo-alerte { margin: 6px 0 0; font-size: 13px; }
+.mo-panneau input { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 9px 11px; border-radius: 10px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 232, 205, .18); color: inherit; font: inherit; }
+/* Le temps d'une image : ni cadre, ni panneau, ni agents, que le modèle prendrait pour des boutons. */
+body.montre-cache { opacity: 0 !important; }
+/* Pendant un guide, rien d'autre ne bouge par-dessus l'écran : on y cherche le geste de l'utilisateur. */
+body.montre-guide .sb-monde { visibility: hidden; }
+body.montre-guide .controle-guide-cadre { animation: none; }
+@media (prefers-reduced-motion: reduce) { .mo-panneau { transition: none; } }
+
+/* L'avatar et sa bulle (montre-bulle.js). La fenêtre a la taille de .mb-page. */
+.mb-page { position: absolute; right: 0; bottom: 0; width: 480px; padding: 8px 8px 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-end; }
+.mb-page.pense { width: 230px; }
+.mb-bulle { position: relative; box-sizing: border-box; width: 100%; padding: 16px 18px; border-radius: 22px; background: #FFF8EC; color: #241C14; border: 2px solid #241C14; margin-bottom: 16px; }
+.mb-bulle::before, .mb-bulle::after { content: ""; position: absolute; right: 44px; border: solid transparent; }
+.mb-bulle::before { bottom: -18px; border-width: 18px 0 0 22px; border-top-color: #241C14; }
+.mb-bulle::after { right: 47px; bottom: -12px; border-width: 13px 0 0 16px; border-top-color: #FFF8EC; }
+.repliee .mb-bulle { display: none; } .mb-page.repliee { width: 120px; }
+.mb-fil { max-height: calc(var(--mb-haut, 520px) - 110px); overflow: auto; font-size: 15.5px; line-height: 1.5; cursor: pointer; padding-right: 22px; }
+.mb-fil p { margin: 0; } .mb-texte { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; } .mb-texte.ancien { margin-bottom: 14px; opacity: .78; }
+.mb-fil .q { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 600; color: #7A5A33; overflow-wrap: anywhere; }
+.mb-fil code { background: rgba(36, 28, 20, .09); color: inherit; border-radius: 5px; padding: 1px 4px; }
+.mb-accord { margin-top: 10px !important; font-weight: 600; color: #8A3B00; }
+.mb-bulle .mo-etat.erreur { color: #A3221B; }
+.mb-croix { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: #5C4A36; font-size: 21px; line-height: 1; cursor: pointer; z-index: 1; }
+.mb-croix:hover { background: rgba(36, 28, 20, .1); }
+.mb-bulle .bouton:not(.principal) { background: transparent; color: #241C14; border: 1px solid rgba(36, 28, 20, .35); }
+.mb-bulle form { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; }
+.mb-bulle textarea { flex: 1; min-width: 0; box-sizing: border-box; resize: none; border-radius: 12px; padding: 9px 12px; background: #fff; border: 1px solid rgba(36, 28, 20, .35); color: #241C14; font: inherit; font-size: 15px; }
+.mb-bulle textarea::placeholder { color: #75634D; }
+.mb-bulle textarea:focus-visible, .mb-bulle button:focus-visible { outline: 2px solid #B85600; outline-offset: 1px; }
+.mb-bulle .envoyer { flex: none; background: #F5A623; color: #24150C; }
+.mb-avatar { width: 104px; height: 104px; margin-right: 4px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+.mb-avatar .d-reflexion { display: none !important; }      /* la bulle dit déjà « Je regarde… » */
+.mb-avatar:focus-visible { outline: 2px solid var(--flamme); border-radius: 24px; }
+.mb-pense i { display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: currentColor; animation: mb-point 1.2s infinite; }
+.mb-pense i:nth-of-type(2) { animation-delay: .2s; } .mb-pense i:nth-of-type(3) { animation-delay: .4s; }
+@keyframes mb-point { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mb-pense i { animation: none; } }

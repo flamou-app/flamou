@@ -763,6 +763,7 @@ export function campement(o) {
     const p = $("#place-feu"), s = $("#scene");
     if (!v || !pose) { fermerDossier(); return pose?.obs.disconnect(); }
     if (prise?.actif || chutes) { placerEnAttente = true; return; }
+    if (!v.clientWidth) return;      // caché (téléphone) : rien à dessiner ; l'observateur rappelle quand il revient
     const panorama = v.classList.contains("panorama-actif"), piste = panorama ? v.querySelector(".panorama-piste") : null;
     const w = panorama && piste ? Math.min(PANORAMA, piste.clientWidth) : v.clientWidth, agents = autourDuFeu(), large = w >= 700, haut = large ? 294 : 262;      // panorama allongé pour dégager la forge : la mise en place garde la largeur de base
     const cotes = [PLACES[large && !panorama ? "large" : "etroit"][Math.ceil(agents.length / 2)], PLACES[large && !panorama ? "large" : "etroit"][agents.length >> 1]];

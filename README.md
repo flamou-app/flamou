@@ -39,6 +39,8 @@ Each project gets its own *établi* (workbench): a tent with its team, its conve
 - **14 tool families**, granted agent by agent: files, email, Chrome, sandboxed terminal, git, desktop, Android, MCP services, local 3D and more.
 - **Real documents, and correct totals.** Agents read Excel, Word, PowerPoint, LibreOffice and PDF, create Word, Excel and PDF files, transcribe recordings and read scans, on your PC. Totals in tables are recalculated by the program, without AI.
 - **A memory you can open.** Five readable layers, kept on your PC with their history. You can correct them and undo a change.
+- **Quick bar.** Press Ctrl+Alt+F in any app to ask an agent something and read the answer there. It is on from the start; the first launch tells you, and lets you turn it off.
+- **Reminders** ring on the PC and the phone, or hand work to an agent at the time you say.
 - **Routines** start on a schedule or on an event: a file, a web page, a webhook, a finished task. They stay quiet when there is nothing to report.
 
 ### Your phone keeps you in touch

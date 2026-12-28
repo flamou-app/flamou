@@ -4,6 +4,7 @@ Le navigateur du téléphone donne une adresse d'abonnement chez son service de 
 Chrome et Opera). Guilde y envoie un message **chiffré de bout en bout** (RFC 8291 : seul le
 téléphone peut le lire) et signé avec la clé VAPID de Guilde (RFC 8292). Par principe, le message
 ne contient que le strict minimum (« Chef t'a répondu dans atelier »), jamais le texte des agents.
+Exception : un rappel dit ce que l'utilisateur a demandé de lui rappeler (web/rappels.py, qui le masque quand il faut).
 
 Écrit avec cryptography et httpx plutôt qu'avec pywebpush, qui tirerait aiohttp, requests et une
 dizaine d'autres paquets pour ces quelques lignes.
@@ -106,9 +107,9 @@ class Push:
 
     # --- envoi ---------------------------------------------------------------------
 
-    def envoyer(self, appareils: list[int], titre: str, corps: str, url: str = "/") -> int:
-        """Envoie à tous les abonnements des appareils donnés ; renvoie le nombre de réussites."""
-        message = json.dumps({"titre": titre, "corps": corps, "url": url}, ensure_ascii=False).encode()
+    def envoyer(self, appareils: list[int], titre: str, corps: str, url: str = "/", plus: dict | None = None) -> int:
+        """Envoie à tous les abonnements des appareils donnés ; renvoie le nombre de réussites. plus : boutons et étiquette (rappels)."""
+        message = json.dumps({"titre": titre, "corps": corps, "url": url, **(plus or {})}, ensure_ascii=False).encode()
         marques = ",".join("?" * len(appareils)) or "NULL"
         reussis = 0
         for a in self.base.tous(f"SELECT * FROM abonnements_push WHERE appareil IN ({marques})", tuple(appareils)):

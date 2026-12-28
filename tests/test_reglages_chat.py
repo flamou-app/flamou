@@ -178,3 +178,26 @@ def test_une_tache_suit_sa_conversation_et_tout_survit_au_redemarrage(client, g,
         assert reglages_chat.actifs(g2.base, g2.fils, tache.id) == {"recherche_en_ligne": True, "raisonnement": True}
     finally:
         g2.fermer()
+
+
+@pytest.mark.parametrize("texte, attendu", [
+    ("Cherche la météo de demain à Amiens", True), ("Quelle est la météo de demain ?", True), ("Tu peux chercher le prix d'une RX 6700 ?", True),
+    ("Regarde sur Internet qui a fait cette vidéo", True), ("Search the web for a good lamp", True), ("What's the weather tomorrow?", True),
+    ("Cherche dans mes mails la facture du garage", False), ("Cherche ce fichier sur mon PC", False), ("Réponds sans chercher sur Internet", False),
+    ("Ne cherche pas en ligne", False), ("Raconte une histoire sur la météo", False), ("Bonjour", False), ("Je cherche mes clés, aide-moi", False)])
+def test_reconnaitre_une_recherche_demandee(texte, attendu):
+    from guilde.reglages_chat import demande_une_recherche
+    assert demande_une_recherche(texte) is attendu
+
+
+def test_une_recherche_demandee_donne_le_web_a_cette_conversation(client, g, faux, monkeypatch):
+    web = web_faux(monkeypatch)
+    sans_web(g)
+    s = Script(faux)
+    s.puis(outils(appel("web_chercher", requete="météo Amiens")), rep("Il fera beau (https://exemple.org)."))
+    g.equipe.publier("prive:majordome", "utilisateur", "Cherche la météo de demain à Amiens")
+    r = g.moteur.tour("majordome", "prive:majordome")
+    assert web == ["météo Amiens"] and "beau" in r.texte
+    assert "L'utilisateur demande une recherche" in json.dumps(faux.requetes[0], ensure_ascii=False)
+    assert "web_chercher" not in g.outils.noms_outils("majordome")                        # pas dans ses autres conversations
+    assert client.get(URL).json()["recherche_en_ligne"]["actif"] is False                 # il n'est pas obligé de chercher à chaque message

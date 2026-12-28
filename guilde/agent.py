@@ -14,6 +14,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
+from . import sites
 from .produit import PRODUIT
 from .reglages import Reglages
 from .base import Base
@@ -27,7 +28,7 @@ from .llm import Annulation, ClientLLM, ErreurModele, Reponse, ServeurIndisponib
 from .marques import BALISE, BRUT, DERIVE, texte_clair, texte_message
 from .memoire import Depot, Souvenirs
 import time
-from . import raccourcis, reglages_chat
+from . import raccourcis, reglages_chat, visuels
 from .outils import CONTENU_EXTERNE, EFFET_EXTERNE, ENGAGEANTS, ContexteTour, Outils, reference
 from .validations import SENSIBLES
 
@@ -136,6 +137,210 @@ def appels_casses(rep: Reponse) -> list[str]:
         if not ok or (rep.finish_reason == "length"):
             casses.append(a["function"].get("name") or "?")
     return casses
+
+
+def nom_effectif(fonction: dict) -> tuple[str, dict]:
+    """L'outil vraiment lancé et ses arguments : un outil rangé passe par utiliser_outil(outil=…, arguments=…)."""
+    def objet(x) -> dict:
+        if isinstance(x, str):
+            try:
+                x = json.loads(x or "{}")
+            except ValueError:
+                return {}
+        return x if isinstance(x, dict) else {}
+    nom, args = fonction.get("name") or "", objet(fonction.get("arguments"))
+    if nom == "utiliser_outil" and str(args.get("serveur") or "").strip() in ("", "guilde"):
+        return str(args.get("outil") or "").strip(), objet(args.get("arguments"))
+    return nom, args
+
+
+# Lectures web dans un même tour (web_lire). Mesuré le 27 décembre : un seul tour a lu 126 pages, dont 122 du même
+# site, et sa conversation est passée de 25 000 à 64 000 tokens ; seul le plafond de sécurité l'a arrêté. Un avis à
+# WEB_AVIS lectures, la demande de conclure à WEB_CONCLURE ; au-delà, les lectures ne sont plus faites. Un même site :
+# un avis à WEB_SITE_AVIS pages, puis il n'est plus lu au-delà de WEB_SITE_MAX.
+WEB_AVIS = 15
+WEB_CONCLURE = 25
+WEB_SITE_AVIS = 6
+WEB_SITE_MAX = 10
+WEB_REFUS_MAX = 3                 # lectures refusées encore demandées : il s'arrête et répond
+PAS_LU = "pas lu : "
+# L'utilisateur demande en toutes lettres de lire un site en entier, ou une documentation : pour ce tour, un même site
+# peut être lu jusqu'à WEB_SITE_MAX_DOC pages (avis à WEB_SITE_AVIS_DOC). Jamais sans limite, et le budget du tour
+# (WEB_CONCLURE) reste le même. Seuls ses mots comptent : une page lue ou un collègue ne relèvent pas la limite.
+WEB_SITE_AVIS_DOC = 15
+WEB_SITE_MAX_DOC = 20
+LECTURE_COMPLETE = "lecture_complete:"       # clé d'état, gardée avec le tour (reprise après coupure)
+_DOC = (r"(?:la |une |sa |leur |cette |toute la |toute sa |toute leur )?(?:doc|docs|documentation|manuel|wiki|guide"
+        r"|tutoriel|tuto)\b")
+_LIRE = r"(?:lis|lire|lisez|parcours|parcourir|parcourez|épluche|éplucher|explore|explorer|étudie|étudier|passe en revue)"
+_LECTURE_COMPLETE = re.compile(
+    rf"\b{_LIRE}\b[^.!?\n]{{0,40}}(?:\b{_DOC}|\b(?:tout|entier|entièrement|en entier|intégralement|toutes les pages|"
+    r"l'ensemble)\b[^.!?\n]{0,30}\b(?:site|doc|docs|documentation|pages?)\b|\b(?:site|doc|docs|documentation)\b[^.!?\n]{0,40}"
+    r"\b(?:en entier|entier|entièrement|intégralement|complète|complet|de bout en bout)\b)"
+    r"|\bread\b[^.!?\n]{0,40}\b(?:the |their |its )?(?:docs|documentation|manual|wiki|guide)\b"
+    r"|\bread\b[^.!?\n]{0,30}\b(?:whole|entire|all of the|every page)\b[^.!?\n]{0,30}\b(?:site|website|docs|documentation)\b",
+    re.I)
+_PAS_TOUT = re.compile(r"\b(?:sans|pas|ne|n'|don'?t|do not|without)\b[^.!?\n]{0,20}\b(?:tout|toute|entier|whole|all|entire)", re.I)
+
+
+def lecture_complete_demandee(texte: str) -> bool:
+    """L'utilisateur demande-t-il, dans ces mots, de lire un site en entier ou une documentation ?"""
+    texte = str(texte or "")[:800].replace("’", "'")
+    return bool(_LECTURE_COMPLETE.search(texte)) and not _PAS_TOUT.search(texte)
+
+
+# Vieux résultats web déjà exploités (web_lire, web_chercher) : mesuré le 27 décembre, ils faisaient 58 % du texte d'un
+# tour de lectures, et la relecture ralentit fort au-delà de 32 000 tokens (210 tokens/s sous 16k, 148 de 16 à 32k, 85 de
+# 32 à 48k). Dès que la conversation dépasse WEB_ALLEGER_PART du plafond (avant le compactage, à 75 %), ceux que l'agent a
+# déjà suivis d'un appel ou d'une réponse sont ramenés à leur titre, leur adresse et le passage qui a servi ; les
+# WEB_GARDER derniers restent entiers. Une réécriture fait relire au modèle la conversation depuis le premier résultat
+# raccourci : elle n'est faite que si elle retire au moins WEB_ALLEGER_GAIN tokens, et elle en libère assez pour tenir
+# longtemps.
+WEB_ALLEGER_PART = 0.5
+WEB_ALLEGER_GAIN = 4000
+WEB_GARDER = 2
+WEB_EXTRAIT = 240
+WEB_RACCOURCI = f"ancien résultat web {RACCOURCI}"
+DEJA_WEB = "[ancien résultat web raccourci par "       # sans le nom, comme DEJA_RACCOURCI
+CARACTERES_PAR_TOKEN_WEB = 4      # mesuré sur le tour du 27 décembre : JSON enregistré (échappé) de pages surtout anglaises
+_MOT_UTILE = re.compile(r"[^\W_]*\d[^\W_]*|[^\W\d_]{5,}")
+
+
+def _mots(texte: str) -> set[str]:
+    return {m.lower() for m in _MOT_UTILE.findall(texte)}
+
+
+def _passage_utile(contenu: str, ensuite: set[str], taille: int = WEB_EXTRAIT) -> str:
+    """Les lignes de la page que l'agent a reprises ensuite (mêmes chiffres, mêmes mots rares), dans leur ordre ; sinon
+    le début de la page."""
+    lignes = [x.strip() for x in contenu.splitlines() if x.strip() and not x.strip().startswith(("Titre :", "<", "</"))]
+    notes = sorted(((len(_mots(x) & ensuite), i) for i, x in enumerate(lignes)), key=lambda t: (-t[0], t[1]))
+    gardees, total = set(), 0
+    for n, i in notes:
+        if n < 2 or total >= taille:
+            break
+        gardees.add(i)
+        total += len(lignes[i]) + 1
+    if not gardees:
+        return " ".join(lignes)[:taille // 2].rstrip()
+    return " / ".join(lignes[i] for i in sorted(gardees))[:taille].rstrip()
+
+
+def resume_web(nom: str, contenu: str, ensuite: set[str], ref: str) -> str | None:
+    """La forme courte d'un vieux résultat web : titre, adresse, et ce qui a servi (toujours emballé comme contenu externe).
+    None si le résultat est déjà court, déjà raccourci, ou n'a pas la forme attendue."""
+    if len(contenu) <= ALLEGER_DES or DEJA_RACCOURCI in contenu or DEJA_WEB in contenu:
+        return None
+    try:
+        r = json.loads(contenu)
+    except ValueError:
+        return None
+    if not isinstance(r, dict) or r.get("erreur"):
+        return None
+    note = f"[{WEB_RACCOURCI}" + (f' ; relire_resultat(ref="{ref}")]' if ref else " ; relis la page au besoin]")
+    if nom == "web_lire" and isinstance(r.get("contenu"), str):
+        page = r["contenu"]
+        titre = next((x[7:].strip() for x in page.splitlines() if x.startswith("Titre :")), "")
+        # Le titre vient de la page : il reste dans l'emballage, comme le passage gardé.
+        garde = (f"Titre : {titre[:150]}\n" if titre else "") + _passage_utile(page, ensuite)
+        court = {"url": r.get("url"), "statut": r.get("statut"),
+                 "garde": f'<donnees_externes source="web">\n{garde}\n</donnees_externes>', "note": note}
+    elif nom == "web_chercher" and isinstance(r.get("resultats"), str):
+        trouves = []
+        for x in re.findall(r'"titre":\s*"((?:[^"\\]|\\.)*)",\s*"url":\s*"((?:[^"\\]|\\.)*)"', r["resultats"]):
+            trouves.append(f"{x[0][:90]} — {x[1]}")
+        if not trouves:
+            return None
+        court = {"requete": r.get("requete"), "resultats": '<donnees_externes source="web">\n' + "\n".join(trouves)
+                 + "\n</donnees_externes>", "note": note}
+    else:
+        return None
+    texte = json.dumps({k: v for k, v in court.items() if v not in (None, "")}, ensure_ascii=False)
+    return texte if len(texte) < len(contenu) * 0.7 else None
+
+
+def site(url: str) -> str:
+    """Le site d'une adresse, sans « www. » (exemple.org/a et www.exemple.org/b : le même site)."""
+    from urllib.parse import urlsplit
+    try:
+        hote = (urlsplit(url if "//" in url else "//" + url).hostname or "").lower()
+    except ValueError:
+        hote = ""
+    return hote.removeprefix("www.")
+
+
+class BudgetWeb:
+    """Ce que l'agent a lu sur le web pendant ce tour. Recompté depuis les messages du tour : une reprise après coupure,
+    ou un compactage en plein travail, ne remet pas le compteur à zéro."""
+
+    def __init__(self, messages: list[dict], lecture_complete: bool = False):
+        # Lecture d'un site entier demandée par l'utilisateur : la limite par site est relevée pour ce tour, pas levée.
+        self.site_avis, self.site_max = ((WEB_SITE_AVIS_DOC, WEB_SITE_MAX_DOC) if lecture_complete
+                                         else (WEB_SITE_AVIS, WEB_SITE_MAX))
+        self.lus: dict[str, str] = {}             # tool_call_id → site, lectures faites
+        self.refuses: set[str] = set()
+        self._deja: set[str] = set()              # avis déjà donnés dans ce tour
+        refus = {m.get("tool_call_id") for m in messages
+                 if m["role"] == "tool" and PAS_LU in str(m.get("content") or "")[:80]}
+        for m in messages:
+            if m["role"] == "user" and str(m.get("content") or "").startswith("[Guilde] Lectures web"):
+                self._deja.add(self._cle(str(m["content"])))
+            for a in m.get("tool_calls") or []:
+                self.noter(a, refuse=a.get("id") in refus)
+
+    @staticmethod
+    def _cle(texte: str) -> str:
+        """Un avis par sorte : 15 lectures, budget atteint, et un par site."""
+        return texte.split(" : ")[0] + (" (budget)" if "c'est le budget" in texte else "")
+
+    def par_site(self, s: str) -> int:
+        return sum(1 for x in self.lus.values() if x == s)
+
+    def refus(self, appel: dict) -> str | None:
+        """Pourquoi cette lecture ne sera pas faite (budget du tour ou du site atteint), sinon None."""
+        nom, args = nom_effectif(appel.get("function") or {})
+        if nom != "web_lire" or appel.get("id") in self.lus:
+            return None
+        s = site(str(args.get("url") or ""))
+        if len(self.lus) >= WEB_CONCLURE:
+            return (f"{PAS_LU}{len(self.lus)} pages web déjà lues dans ce tour, c'est le budget. N'en lis plus : réponds "
+                    "avec ce que tu as trouvé.")
+        if s and self.par_site(s) >= self.site_max:
+            return (f"{PAS_LU}déjà {self.par_site(s)} pages de {s} dans ce tour. Utilise ce que tu en as, ou une autre "
+                    "source (web_chercher).")
+        return None
+
+    def noter(self, appel: dict, refuse: bool) -> None:
+        nom, args = nom_effectif(appel.get("function") or {})
+        if nom == "web_lire":
+            if refuse:
+                self.refuses.add(appel.get("id"))
+            else:
+                self.lus[appel.get("id") or f"?{len(self.lus)}"] = site(str(args.get("url") or ""))
+
+    def avis_a_donner(self) -> str | None:
+        """Le prochain avis à glisser à l'agent (une seule fois chacun dans le tour), sinon None."""
+        n = len(self.lus)
+        candidats = []
+        if n >= WEB_CONCLURE:
+            candidats.append(f"[Guilde] Lectures web : {n} pages lues dans ce tour, c'est le budget. N'en lis plus : "
+                             "réponds maintenant à l'utilisateur avec ce que tu as trouvé (cite tes sources), et dis ce "
+                             "qui reste à vérifier.")
+        elif n >= WEB_AVIS:
+            candidats.append(f"[Guilde] Lectures web : tu as déjà lu {n} pages dans ce tour. Ne lis plus que ce qui manque "
+                             f"vraiment ; au-delà de {WEB_CONCLURE}, les lectures ne seront plus faites. Dès que tu as "
+                             "l'essentiel, réponds.")
+        for s in dict.fromkeys(self.lus.values()):
+            if s and self.par_site(s) >= self.site_avis:
+                candidats.append(f"[Guilde] Lectures web sur {s} : {self.par_site(s)} pages de ce site dans ce tour. Lire un "
+                                 "site page par page remplit ta conversation : cherche la page qui répond (sommaire, "
+                                 f"recherche du site, web_chercher) ; au-delà de {self.site_max}, ce site ne sera plus lu.")
+        for texte in candidats:
+            cle = self._cle(texte)
+            if cle not in self._deja:
+                self._deja.add(cle)
+                return texte
+        return None
 
 
 @dataclass
@@ -395,6 +600,10 @@ class Moteur:
             changements.append("Recherche en ligne activée par l'utilisateur pour cette conversation : avant de répondre, cherche "
                                "sur le web (web_chercher, puis web_lire sur les meilleurs résultats) et appuie ta réponse sur ce "
                                "que tu y trouves, en citant tes sources.")
+        elif ("web_chercher" in self.outils.noms_outils(agent.id, fil.id)
+              and any(p["auteur"] == "utilisateur" and reglages_chat.demande_une_recherche(p.get("brut", p["texte"])) for p in posts)):
+            changements.append("L'utilisateur demande une recherche : tu as web_chercher et web_lire dans cette conversation. Cherche, "
+                               "ouvre au besoin le meilleur résultat, puis réponds en citant tes sources.")
         carnet = self.outils.carnet.lire(agent.id) if getattr(self.outils, "carnet", None) else []
         if carnet:
             changements.append(f"Ton carnet : {len(carnet)} note{'s' if len(carnet) > 1 else ''} ouverte"
@@ -417,6 +626,8 @@ class Moteur:
             (fil.id, self.base.lecture(agent.id, fil.id), f"agent:{agent.id}"))]
         if not posts:
             return None
+        if any(p["auteur"] == "utilisateur" and reglages_chat.demande_une_recherche(p["texte"]) for p in posts):
+            reglages_chat.ouvrir_le_web(self.base, self.fils, fil.id)
         joint = self._joindre_pieces(fil, posts)
         if (self.tokens(agent.id, fil.id) or 0) > self.cfg.plafond:
             self.compacter(agent.id, fil.id, annulation, raison="plafond atteint")
@@ -437,6 +648,8 @@ class Moteur:
             if fil.type == "prive" and any(p["auteur"] == "utilisateur" and json.loads(p["meta"] or "{}").get("bref") is True
                                            for p in posts):
                 self.base.ecrire_etat(f"bref:{tour_id}", True)   # gardé avec le tour, pour une reprise après coupure
+            if any(p["auteur"] == "utilisateur" and lecture_complete_demandee(p.get("brut") or p["texte"]) for p in posts):
+                self.base.ecrire_etat(f"{LECTURE_COMPLETE}{tour_id}", True)
         if fil.type == "prive" and len(posts) == 1 and posts[0]["auteur"] == "utilisateur" and not joint:
             rapide = self._tenter_raccourci(agent, fil, tour_id, posts[0]["texte"], externe, sur_texte)
             if rapide is not None:
@@ -498,7 +711,7 @@ class Moteur:
         self.equipe.publier(fil, "utilisateur", texte, ref=f"msg:{ref}", cibles=[])
         r = self.tour(agent_id, fil, sur_texte, annulation)
         if r is None:   # déjà traité avant une coupure : on renvoie la réponse publiée
-            der = self.base.un("SELECT texte FROM journal WHERE fil=? AND auteur=? ORDER BY id DESC LIMIT 1",
+            der = self.base.un("SELECT texte FROM journal WHERE fil=? AND auteur=? AND type='message' ORDER BY id DESC LIMIT 1",
                                (fil, f"agent:{agent_id}"))
             return Resultat(der["texte"] if der else "", 0, 0)
         return r
@@ -515,6 +728,7 @@ class Moteur:
                                                                 "content": "Pas fait : l'utilisateur a arrêté le travail."}), tour)
         if tour:
             self.base.x("DELETE FROM etat WHERE cle=?", (f"bref:{tour}",))
+            self.base.x("DELETE FROM etat WHERE cle=?", (f"{LECTURE_COMPLETE}{tour}",))
             self.base.x("DELETE FROM etat WHERE cle=?", (f"reaction_finale:{tour}",))
         if suspens or tour:
             self.base.ajouter_message(agent_id, fil_id, ecrire({"role": "assistant", "content": "(Arrêté par l'utilisateur.)"}), tour)
@@ -536,16 +750,28 @@ class Moteur:
         controle = None                   # message où l'on a signalé un résultat qui ne colle pas à la demande
         vus: dict[str, int] = {}          # même appel ET même résultat → combien de fois (relancer un test après une
         averti = False                    # correction n'est pas tourner en rond)
+        ratees, averti_pages = 0, False   # pages web introuvables de suite : des adresses inventées, toutes différentes
         chercher = fil.type == "prive" and self._recherche_demandee(agent, fil)
         cherche_rappel = None             # message où l'on a rappelé de chercher d'abord (une seule fois)
+        web = BudgetWeb(self._messages_du_tour(agent, fil, tour_id),
+                        lecture_complete=bool(self.base.lire_etat(f"{LECTURE_COMPLETE}{tour_id}")))
         while True:
             msgs = self.requete(agent, fil)
             suspens = appels_en_suspens(msgs)
             if suspens:
                 for a in suspens:
+                    if refus := web.refus(a):
+                        # Budget de lectures web atteint : la page n'est pas lue, l'agent le sait tout de suite.
+                        web.noter(a, refuse=True)
+                        self.base.ajouter_message(agent.id, fil.id, ecrire({"role": "tool", "tool_call_id": a.get("id"),
+                                                  "content": json_canonique({"erreur": refus})}), tour_id)
+                        continue
+                    web.noter(a, refuse=False)
                     res, f = self._executer(agent, ctx, a), a["function"]
                     cle = f"{f.get('name')}\0{f.get('arguments')}\0{res}"
                     vus[cle] = vus.get(cle, 0) + 1
+                    if f.get("name") in sites.LECTURES:
+                        ratees = ratees + 1 if sites.ratee(res) else 0
                 if self.base.lire_etat(f"reaction_finale:{tour_id}"):
                     if len(suspens) == 1:
                         return self._finir(agent, fil, tour_id, {"role": "assistant", "content": ""}, appels, ctx=ctx)
@@ -590,10 +816,15 @@ class Moteur:
                                         "montre que c'est fait.", cibles=[])
                 return r
             # Pas de limite au travail normal (l'utilisateur ne veut pas relancer « continue »). L'agent s'arrête seulement
-            # s'il tourne en rond (même appel, même résultat, 3 fois, et encore après un avertissement) ou au plafond de sécurité contre un emballement.
+            # s'il tourne en rond (même appel, même résultat, 3 fois, et encore après un avertissement ; ou page introuvable
+            # sur page introuvable) ou au plafond de sécurité contre un emballement.
             # Conversation pleine en plein travail : il note où il en est, elle est résumée sur place, et il continue.
             repete = max(vus.values(), default=0) >= 3
-            plein = appels and (self.tokens(agent.id, fil.id) or 0) > self.cfg.plafond
+            lu = self.tokens(agent.id, fil.id) or 0
+            plein = appels and lu > self.cfg.plafond
+            # Compactage en plein travail dès le seuil, sans attendre le plafond : la conversation reste rapide à relire.
+            seuil = appels and lu > self.cfg.seuil_tokens
+            trop_lu = len(web.refuses) >= WEB_REFUS_MAX
             if repete and not averti:
                 averti, rond = True, max(vus, key=vus.get).split("\0")[0]
                 vus.clear()
@@ -601,14 +832,35 @@ class Moteur:
                     f"[Guilde] Tu as refait 3 fois le même appel ({rond}) et le résultat est toujours le même : il ne "
                     "changera pas. Laisse cette piste et continue le travail demandé avec ce que tu sais déjà.")}), tour_id)
                 continue
-            if plein and not repete and appels < self.cfg.max_appels_outils and appels > place \
-                    and self.compacter(agent.id, fil.id, annulation, raison="en plein travail", en_cours=True)["fait"]:
-                place = appels             # au moins un appel entre deux : sinon, c'est que rien ne tient, on s'arrête
-                vus.clear()                # relire un fichier sorti de la conversation est normal
+            perdu = averti_pages and ratees >= sites.RATEES_FIN
+            if ratees >= sites.RATEES_AVIS and not averti_pages:
+                averti_pages, ratees = True, 0
+                self.base.ajouter_message(agent.id, fil.id, ecrire({"role": "user", "content": (
+                    f"[Guilde] Les {sites.RATEES_AVIS} dernières pages que tu as ouvertes sont introuvables ou en panne. N'invente "
+                    "pas d'adresse : ouvre seulement un lien donné par une recherche, par une page lue ou par l'utilisateur. "
+                    "Si tu as de quoi répondre, réponds maintenant.")}), tour_id)
                 continue
-            if repete or plein or appels >= self.cfg.max_appels_outils:
+            if not trop_lu and dernier["role"] == "tool" and (avis_web := web.avis_a_donner()):
+                self.base.ajouter_message(agent.id, fil.id, ecrire({"role": "user", "content": avis_web}), tour_id)
+                continue
+            # Avant le compactage : les vieux résultats web déjà exploités de ce tour sont raccourcis. Au seuil, seulement
+            # si ça suffit à repasser sous ALLEGER_SUFFIT du seuil, comme l'allègement entre deux tours.
+            if (appels and lu > self.cfg.plafond * WEB_ALLEGER_PART and not repete and not perdu
+                    and self._alleger_web_en_cours(agent, fil, self.cfg.seuil_tokens * ALLEGER_SUFFIT if seuil else None)):
+                continue
+            if seuil and not repete and not perdu and appels < self.cfg.max_appels_outils and appels > place:
+                fait = self.compacter(agent.id, fil.id, annulation, raison="en plein travail", en_cours=True)["fait"]
+                # Au moins un appel entre deux : sinon, c'est que rien ne tient. Raté (pas de résumé…) : réessayé quelques
+                # appels plus loin, pas à chaque appel ; pleine, elle s'arrête plus bas.
+                place = appels if fait else appels + 4
+                if fait:
+                    vus.clear()            # relire un fichier sorti de la conversation est normal
+                    continue
+            if repete or perdu or plein or trop_lu or appels >= self.cfg.max_appels_outils:
                 pourquoi = ("tu refais encore le même appel pour le même résultat : tu tournes en rond"
-                            if repete else "la conversation est pleine, même résumée (elle sera reprise au "
+                            if repete else "les pages que tu ouvres restent introuvables, malgré l'avertissement"
+                            if perdu else f"{len(web.lus)} pages web lues dans ce tour, au-delà du budget"
+                            if trop_lu else "la conversation est pleine, même résumée (elle sera reprise au "
                             "prochain message de l'utilisateur)" if plein else
                             f"{appels} appels d'outils dans ce tour, c'est le plafond de sécurité")
                 avis = (f"[Guilde] Arrête-toi : {pourquoi}. N'appelle plus d'outil. Réponds maintenant à l'utilisateur : ce "
@@ -720,8 +972,15 @@ class Moteur:
                      sum(rep.timings.get(k) or 0 for k in ("prompt_n", "cache_n", "predicted_n")))
             return rep
         except (ServeurIndisponible, ErreurModele) as e:
-            if self.claude is None or self.claude.modele(fil.id) != "auto" or not self.claude.disponible():
+            if self.claude is None:
                 raise
+            if self.claude.modele(fil.id) != "auto" or not self.claude.disponible():
+                secours = self.claude.secours
+                if secours is None or not secours.autorise(fil.id):
+                    raise                  # rien ne quitte ce PC sans accord : la demande attend le retour du modèle
+                self._prevenir_une_fois(fil, tour_id, secours.prevenir(self.nom_local()))
+                return secours.discuter(self._pour_le_modele(msgs, tour_id), definitions, reglage, sur_texte=sur_texte,
+                                        annulation=annulation, **options)
             self._prevenir_une_fois(fil, tour_id, f"{self.nom_local()} ne répond pas"
                                     + (" (arrêté)" if isinstance(e, ServeurIndisponible) else f" ({str(e)[:120]})")
                                     + " : Claude prend le relais.")
@@ -754,27 +1013,28 @@ class Moteur:
     def _executer(self, agent: Agent, ctx: ContexteTour, appel: dict) -> str:
         id_ = appel.get("id") or "appel-" + secrets.token_hex(6)
         nom = appel["function"]["name"]
+        vrai, _ = nom_effectif(appel["function"])   # un outil rangé lancé par utiliser_outil garde ses protections
         deja = self.base.un("SELECT resultat FROM effets WHERE tool_call_id=?", (id_,))
         if deja and deja["resultat"] is not None:
             res = deja["resultat"]
-        elif nom in EFFET_EXTERNE and deja:
+        elif (nom in EFFET_EXTERNE or vrai in EFFET_EXTERNE) and deja:
             # L'action avait commencé quand la coupure est arrivée : on ne la rejoue pas en aveugle.
             res = json_canonique({"erreur": "action interrompue par une coupure, non rejouée. Préviens l'utilisateur."})
             self.base.evenement(f"agent:{agent.id}", "guilde", f"Action {nom} interrompue par une coupure (non rejouée).")
         else:
-            if nom in EFFET_EXTERNE:
+            if nom in EFFET_EXTERNE or vrai in EFFET_EXTERNE:
                 self.base.x("INSERT INTO effets(tool_call_id, agent, outil, resultat, cree_le) VALUES(?,?,?,NULL,?)",
                             (id_, agent.id, nom, maintenant()))
-            if nom in CONTENU_EXTERNE:
+            if nom in CONTENU_EXTERNE or vrai in CONTENU_EXTERNE:
                 ctx.externe = ctx.entre = True
                 self.base.x("UPDATE tours SET externe=1 WHERE id=?", (ctx.tour,))
             ctx.appel, ctx.recu = id_, False
             self._signaler_outil(agent, ctx, nom, appel, "debut")
             res = self.outils.executer(nom, appel["function"].get("arguments", ""), ctx)
-            self._signaler_outil(agent, ctx, nom, appel, "erreur" if res.lstrip().startswith('{"erreur"') else "fin")
+            self._signaler_outil(agent, ctx, nom, appel, "erreur" if res.lstrip().startswith('{"erreur"') or (nom in sites.LECTURES and sites.ratee(res)) else "fin", res)
             ctx.appel = None
         # Entré par l'outil, ou seulement recopié par son résultat (une commande qui affiche un fichier, par exemple).
-        marque = (BRUT if ctx.recu or nom in CONTENU_EXTERNE or BALISE in res
+        marque = (BRUT if ctx.recu or nom in CONTENU_EXTERNE or vrai in CONTENU_EXTERNE or BALISE in res
                   else DERIVE if ctx.externe and self.outils.marques.reprend(ctx.fil.id, texte_clair(res)) else 0)
         with self.base.transaction():
             self.base.x("INSERT OR REPLACE INTO effets(tool_call_id, agent, outil, resultat, cree_le) VALUES(?,?,?,?,?)",
@@ -784,7 +1044,7 @@ class Moteur:
                                       externe=marque)
         return res
 
-    def _signaler_outil(self, agent: Agent, ctx: ContexteTour, nom: str, appel: dict, etat: str) -> None:
+    def _signaler_outil(self, agent: Agent, ctx: ContexteTour, nom: str, appel: dict, etat: str, resultat: str = "") -> None:
         """Chaque outil appelé s'affiche en direct dans l'interface (l'agent ne semble plus « charger » sans rien dire)."""
         if self.sur_outil is None:
             return
@@ -795,6 +1055,8 @@ class Moteur:
         detail = {k: str(args[k])[:60] for k in ("serveur", "outil", "agent", "chemin", "action", "requete", "cible")
                   if isinstance(args, dict) and args.get(k)}
         try:
+            if liens := sites.d_un_outil(nom, args, resultat):
+                detail["sites"] = liens
             self.sur_outil(agent.id, ctx.fil.id, {"id": appel.get("id"), "nom": nom, "etat": etat, **detail})
         except Exception:      # l'affichage ne doit jamais casser le travail
             pass
@@ -823,6 +1085,7 @@ class Moteur:
         self._listes_du_tour.pop(tour_id, None)
         bref = bool(self.base.lire_etat(f"bref:{tour_id}"))
         self.base.x("DELETE FROM etat WHERE cle=?", (f"bref:{tour_id}",))
+        self.base.x("DELETE FROM etat WHERE cle=?", (f"{LECTURE_COMPLETE}{tour_id}",))
         reaction_finale = bool(self.base.lire_etat(f"reaction_finale:{tour_id}"))
         self.base.x("DELETE FROM etat WHERE cle=?", (f"reaction_finale:{tour_id}",))
         texte = ((message.get("content") or "").strip() if seul else "") or self._texte_du_tour(agent, fil, tour_id, depuis) \
@@ -841,10 +1104,38 @@ class Moteur:
                 meta = {"externe": True} if ctx is not None and self._marque(ctx, texte) else {}
                 if ctx is not None and ctx.pieces_produites:
                     meta["pieces"] = list(ctx.pieces_produites)
-                self.equipe.publier(fil.id, f"agent:{agent.id}", texte, ref=f"tour:{tour_id}", meta=meta or None)
+                if fil.type in ("prive", "salon") and (liens := sites.d_un_tour(self._messages_du_tour(agent, fil, tour_id))):
+                    meta["sites"] = liens
+                self.equipe.publier(fil.id, f"agent:{agent.id}", self.completer_quiz(texte, agent.id, fil.id), ref=f"tour:{tour_id}",
+                                    meta=meta or None)
             self.base.x("UPDATE tours SET etat='fini', fin=? WHERE id=?", (maintenant(), tour_id))
             self.depot.enregistrer(f"{agent.id} ({fil.id}) : tour {tour_id}")
         return Resultat(texte, tour_id, appels)
+
+    def reprendre_echec(self, agent_id: str, fil_id: str) -> None:
+        """« Réessayer » sur une erreur : le tour raté est rouvert où il en était, avec les mêmes accords qu'avant."""
+        self.agent(agent_id)
+        fil = self.fils.obtenir(fil_id)
+        with self.base.transaction():
+            t = self.base.un("SELECT id, etat FROM tours WHERE agent=? AND fil=? ORDER BY id DESC LIMIT 1", (agent_id, fil.id))
+            nouveau = self.base.un("SELECT 1 FROM journal WHERE fil=? AND id>? AND type='message' AND auteur='utilisateur'",
+                                   (fil.id, self.base.lecture(agent_id, fil.id)))
+            if t and t["etat"] == "echec":
+                self.base.x("UPDATE tours SET etat='en_cours', fin=NULL WHERE id=?", (t["id"],))
+            elif not nouveau:
+                raise ValueError("il n'y a plus rien à reprendre ici : repose ta question")
+        self.equipe.enfiler("tour", agent_id, fil.id, 1)
+
+    def completer_quiz(self, texte: str, agent_id: str, fil_id: str) -> str:
+        """Bonnes réponses oubliées dans un quiz : le modèle les retrouve. Raté : le message reste tel quel, l'écran le redemandera."""
+        def demander(messages: list, schema: dict) -> dict:
+            d, rep = self.llm.json(messages, schema, max_tokens=900)
+            self.base.mesurer(agent_id, fil_id, "quiz", rep.timings, rep.duree)
+            return d
+        try:
+            return visuels.completer_quiz(texte, demander)
+        except Exception:  # noqa: BLE001 — un quiz incomplet n'empêche pas de publier la réponse
+            return texte
 
     # --- compactage ---------------------------------------------------------
 
@@ -874,6 +1165,68 @@ class Moteur:
                 debut = i
         return stockes[debut:]
 
+    def alleger_web(self, stockes: list[str], depuis: int = 1) -> tuple[list[str], int]:
+        """Les vieux résultats web déjà exploités (suivis d'un appel ou d'une réponse de l'agent), à partir du message
+        depuis, sauf les WEB_GARDER derniers, ramenés à titre, adresse et passage utile (resume_web). Le reste ne bouge
+        pas, au caractère près. Rend les messages et le nombre de caractères retirés."""
+        msgs = [json.loads(x) for x in stockes]
+        noms = {a.get("id"): nom_effectif(a.get("function") or {})[0] for m in msgs for a in m.get("tool_calls") or []}
+        web = [i for i, m in enumerate(msgs) if i >= max(depuis, 1) and m["role"] == "tool"
+               and noms.get(m.get("tool_call_id")) in ("web_lire", "web_chercher")]
+        if len(web) <= WEB_GARDER:
+            return list(stockes), 0
+        # Ce qui a servi d'une page : ce que l'agent a écrit ensuite (réponses, arguments de ses appels), et les mots de
+        # la demande qu'il traitait (souvent, il n'écrit rien entre deux lectures).
+        ensuite, apres = [set()] * (len(msgs) + 1), set()
+        for i in range(len(msgs) - 1, -1, -1):
+            ensuite[i] = apres
+            m = msgs[i]
+            if m["role"] == "assistant":
+                apres = apres | _mots(str(m.get("content") or "") + " ".join(
+                    str((a.get("function") or {}).get("arguments") or "") for a in m.get("tool_calls") or []))
+        demande = set()
+        for i, m in enumerate(msgs):
+            if m["role"] == "user" and "<contexte_du_tour>" in str(m.get("content") or ""):
+                demande = _mots(str(m["content"]).split("</contexte_du_tour>")[-1])
+            ensuite[i] = ensuite[i] | demande
+        out, retire = list(stockes), 0
+        for i in web[:-WEB_GARDER] if WEB_GARDER else web:
+            if not any(m["role"] == "assistant" for m in msgs[i + 1:]):
+                continue
+            m = msgs[i]
+            c = m.get("content")
+            court = resume_web(noms[m.get("tool_call_id")], c, ensuite[i], reference(m.get("tool_call_id"))) \
+                if isinstance(c, str) else None
+            if court is None:
+                continue
+            nouveau = ecrire({**m, "content": court})
+            retire += len(stockes[i]) - len(nouveau)
+            out[i] = nouveau
+        return out, retire
+
+    def _alleger_web_en_cours(self, agent: Agent, fil: Fil, viser: int | None = None) -> bool:
+        """En plein tour : raccourcit les vieux résultats web de ce tour si ça vaut une relecture (WEB_ALLEGER_GAIN). Le
+        tour continue dans la nouvelle époque. Tout ce qui précède le tour reste au caractère près : l'état rangé à la
+        fin du tour précédent (reserve.py) en est le début, le modèle ne relit que le tour. Les résultats des tours
+        d'avant attendent l'allègement entre deux tours (alleger) : y toucher ferait tout relire, pour peu."""
+        stockes = self.base.messages(agent.id, fil.id)
+        debut = next((i for i in range(len(stockes) - 1, -1, -1) if '"role": "user"' in stockes[i]
+                      and "<contexte_du_tour>" in stockes[i]), None)
+        if debut is None:
+            return False
+        allege, retire = self.alleger_web(stockes, depuis=debut)
+        gain = retire // CARACTERES_PAR_TOKEN_WEB
+        if gain < WEB_ALLEGER_GAIN:
+            return False
+        avant = self.tokens(agent.id, fil.id) or sum(map(len, stockes)) // CARACTERES_PAR_TOKEN_WEB
+        if viser is not None and avant - gain > viser:
+            return False                 # ne suffit pas : le compactage, qui retire tout, se fait seul (pas les deux)
+        epoque = self.base.nouvelle_epoque(agent.id, fil.id, allege, "résultats web allégés",
+                                           self.base.marques(agent.id, fil.id))
+        self.base.ecrire_etat(f"tokens:{self.cle(agent.id, fil.id)}", max(avant - gain, 0))
+        self.depot.enregistrer(f"{agent.id} ({fil.id}) : vieux résultats web raccourcis (époque {epoque})")
+        return True
+
     def alleger(self, stockes: list[str]) -> tuple[list[str], int]:
         """Les vieux résultats d'outils (code CAO, listes, réglages…) et les longs arguments d'appels (code écrit)
         sont raccourcis ; les messages de l'utilisateur et les réponses des agents restent mot pour mot, comme la fin
@@ -885,7 +1238,7 @@ class Moteur:
             m = json.loads(stockes[i])
             if m["role"] == "tool":
                 c = m.get("content") or ""
-                if isinstance(c, str) and len(c) > ALLEGER_DES and DEJA_RACCOURCI not in c:
+                if isinstance(c, str) and len(c) > ALLEGER_DES and DEJA_RACCOURCI not in c and DEJA_WEB not in c:
                     ref = reference(m.get("tool_call_id"))
                     m["content"] = (c[:ALLEGER_GARDE].rstrip() + f" … [ancien résultat {RACCOURCI} : {len(c)} "
                                     + (f'caractères ; relire_resultat(ref="{ref}") le rend en entier]' if ref
@@ -1034,7 +1387,10 @@ class Moteur:
         definitions, reglage = self.outils.definitions_pour(agent.id, fil.id), self._reglage(agent, fil)
         slot = self._placer(agent, fil, msgs, definitions, reglage, annulation)
         try:
-            bilan = self.llm.rechauffer(msgs, definitions, reglage, self.cfg.tranche_rechauffage, annulation, slot=slot)
+            # Ce que la place contient déjà (socle ou conversation repris de la réserve) n'est pas relu.
+            deja = self.reserve.deja_lu(slot, self.cle(agent.id, fil.id)) if self.reserve is not None else 0
+            bilan = self.llm.rechauffer(msgs, definitions, reglage, self.cfg.tranche_rechauffage, annulation, slot=slot,
+                                        **({"deja": deja} if deja else {}))
         finally:
             self._places_prises.discard(slot)
         self._lu(slot, agent, fil, msgs, definitions, reglage, bilan["jetons"])

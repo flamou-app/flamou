@@ -22,13 +22,17 @@ Vérifié pour tout ce qui est livré :
 - **Python pour Windows** contient `vcruntime140.dll` et `vcruntime140_1.dll`, de Microsoft, que ses conditions permettent de
   redistribuer avec Python. Elles ne sont pas libres.
 
+Le rapport de panne (`guilde/rapport.py`) adapte une partie des formes de clés à retirer de [Roamies](https://github.com/KenKaiii/Roamies) (`diagnostics.mjs`, AGPL-3.0).
+
+La barre rapide et les agents visibles à l'écran s'inspirent de l'idée de [Roamies](https://github.com/KenKaiii/Roamies) (AGPL-3.0) ; aucun code repris.
+
 ## Livré dans les installateurs
 
 | Composant | Licence | Où |
 |---|---|---|
 | Python | PSF-2.0 (et celles de ses propres composants, dans `python.txt`) | partout ; Windows : paquet officiel, Linux : python-build-standalone |
 | Git | GPL-2.0, avec OpenSSL, curl et d'autres outils libres | Windows (MinGit), AppImage (dugite-native). Programme à part, lancé par Flamou, non modifié ; livré sans ses outils inutiles ici, dont Git Credential Manager |
-| Tauri et ses bibliothèques Rust (fenêtre) | MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0 ; MPL-2.0 pour cssparser, cssparser-macros, dtoa-short, option-ext et selectors | partout ; liste et textes dans `fenetre.txt` |
+| Tauri et ses bibliothèques Rust (fenêtre) | MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0 ; MPL-2.0 pour cssparser, cssparser-macros, dtoa-short, option-ext et selectors | partout ; liste et textes dans `fenetre.txt`. Dont global-hotkey (MIT ou Apache-2.0), pour le raccourci de la barre rapide |
 | WebView2Loader (Microsoft) | BSD-3-Clause | Windows |
 | Lanceur AppImage (type2-runtime) | MIT, avec libfuse (LGPL-2.1), squashfuse, zstd, zlib, musl | AppImage |
 | NSIS (programme d'installation) | zlib ; compression LZMA sous CPL-1.0, avec une exception pour les installateurs | Windows |
@@ -84,6 +88,7 @@ Versions et empreintes : `construction/bibliotheques-linux.txt` et `bibliotheque
 
 | Composant | Licence | D'où |
 |---|---|---|
+| Prévisions météo (Open-Meteo) | Données CC BY 4.0, usage non commercial | open-meteo.com, quand un agent cherche la météo ; seul le nom du lieu part |
 | llama.cpp (moteur d'IA) | MIT | GitHub, au choix d'un modèle sur le PC |
 | Modèles conseillés (Qwen, Gemma) | Apache-2.0 | Hugging Face ; la licence est affichée avant le téléchargement |
 | whisper.cpp et le modèle Whisper small (dictée, outil `transcrire`) | MIT | GitHub et Hugging Face, après ton accord |

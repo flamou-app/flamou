@@ -175,6 +175,10 @@ DESCRIPTIONS_OUTILS: dict[str, tuple[str, str]] = {
         "Réagir par emoji",
         "Poser ou retirer un emoji de réaction sous un message au lieu d'écrire une réponse inutile.",
     ),
+    "rappel": (
+        "Rappels",
+        "Te rappeler quelque chose à l'heure dite, ou confier un travail à un agent à ce moment-là.",
+    ),
     "ecrire_a": (
         "Écrire à un autre agent",
         "Poser une question privée à un collègue pour avancer plus vite.",
@@ -380,12 +384,12 @@ DESCRIPTIONS_OUTILS: dict[str, tuple[str, str]] = {
         "Faire décrire visuellement un onglet quand le texte seul ne suffit pas.",
     ),
     "competences": (
-        "Lister les compétences web",
-        "Consulter les manipulations enregistrées que tu as montrées dans Chrome.",
+        "Lister les compétences",
+        "Consulter les manipulations montrées dans Chrome et les méthodes que tu as ajoutées.",
     ),
     "competence_lire": (
-        "Lire une compétence web",
-        "Suivre les étapes d'une manipulation enregistrée pour la reproduire.",
+        "Lire une compétence",
+        "Suivre une manipulation enregistrée ou une méthode écrite que tu as relue.",
     ),
     "nav_fermer": (
         "Fermer un onglet Chrome",

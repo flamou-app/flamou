@@ -23,18 +23,19 @@ export function parcours(o) {
 
   // --- premier lancement (parcours guidé sans IA) -------------------------------------
 
-  const ORDRE_ETAPES = ["toi", "ia", "voix", "controle", "demarrage", "raccourci", "mises_a_jour", "telephone", "etalonnage", "agent"];
+  const ORDRE_ETAPES = ["toi", "ia", "voix", "controle", "barre", "demarrage", "raccourci", "mises_a_jour", "telephone", "etalonnage", "agent"];
   // Celles que le serveur pose sur ce PC (une copie de développement ne se met pas à jour).
   const ordreEtapes = () => P.etat?.etapes?.map((e) => e.id) || ORDRE_ETAPES;
   const NOMS_ETAPES = {
     toi: t("nav.toi", "Toi"), ia: t("parcours.etape.ia", "Ton IA"), voix: "Voix", controle: "Contrôle",
-    demarrage: "Démarrage", raccourci: "Raccourci", mises_a_jour: "Mises à jour", telephone: "Téléphone", etalonnage: "Vitesse", agent: "Premier agent",
+    barre: "Barre rapide", demarrage: "Démarrage", raccourci: "Raccourci", mises_a_jour: "Mises à jour", telephone: "Téléphone", etalonnage: "Vitesse", agent: "Premier agent",
   };
   const TITRES_ETAPES = {
     toi: "Faisons connaissance",
     ia: "Choisis ton moteur d'IA",
     voix: "Parler au micro",
     controle: "Autonomie sur ton PC",
+    barre: "Flamou, partout sur ton PC",
     demarrage: "Démarrage automatique",
     raccourci: "Une icône sur ton bureau",
     mises_a_jour: "Être prévenu des nouveautés",
@@ -652,6 +653,7 @@ export function parcours(o) {
       [t("parcours.x.moteur_ia", "Moteur IA"), r.ia?.choix_nom || NOM_IA[r.ia?.choix] || t("parcours.x.configure", "Configuré")],
       [t("parcours.x.dictee_vocale", "Dictée vocale"), voixTxt],
       [t("parcours.x.controle_pc", "Contrôle PC"), ctrlTxt],
+      ...(typeof r.barre === "boolean" ? [[t("parcours.etape.barre", "Barre rapide"), r.barre ? t("parcours.x.active_2", "Activé") : t("parcours.x.desactivee", "Désactivée")]] : []),
       [t("parcours.x.demarrage_auto", "Démarrage auto"), r.demarrage ? t("parcours.x.active_2", "Activé") : t("parcours.x.manuel", "Manuel")],
       ...(r.mises_a_jour === null || r.mises_a_jour === undefined ? [] : [[t("parcours.etape.mises_a_jour", "Mises à jour"), r.mises_a_jour ? t("maj.prevenu", "Prévenu") : t("parcours.x.manuel", "Manuel")]]),
       [t("app.x.telephone_court", "Téléphone"), r.telephone?.preparer ? t("parcours.x.pret_appairer", "Prêt à appairer") : t("parcours.x.plus_tard", "Plus tard")],
@@ -745,7 +747,7 @@ export function parcours(o) {
       corps = blocPremierAgentHtml();
       boutonPrincipal = `<button type="submit" class="bouton principal pp-btn-principal" form="pp-form-agent">${esc(t("parcours.creer.demander_forgeron", "Demander au Forgeron"))}</button>`;
     } else {
-      corps = `${cartesChoixHtml(choixFiltres(q.etape, q.choix), P.choix, false, q.etape)}`;
+      corps = `${q.touches ? `<p class="pp-touches">${q.touches.map((x) => `<kbd>${esc(x)}</kbd>`).join('<span aria-hidden="true">+</span>')}</p>` : ""}${cartesChoixHtml(choixFiltres(q.etape, q.choix), P.choix, false, q.etape)}`;
     }
 
     const passerBtn = (q.passable && q.etape !== "agent")

@@ -6,6 +6,7 @@ N'intercepte QUE les demandes courtes, directes et sans aucune ambiguïté :
 - lister un dossier connu ou un chemin explicite (pc_lister)
 - lire le presse-papiers (pc_presse_papiers)
 - lancer une routine / tâche enregistrée par son nom exact
+- créer un rappel (« rappelle-moi à 15 h d'appeler le garage ») : l'heure est lue par heures.py
 
 Dès qu'il y a le moindre doute (phrase complexe, plusieurs étapes, question, verbe d'analyse),
 analyser_raccourci renvoie None et laisse le modèle local répondre normalement.
@@ -14,10 +15,11 @@ analyser_raccourci renvoie None et laisse le modèle local répondre normalement
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import systeme
+from . import heures, i18n, systeme
 
 MAX_LONGUEUR = 160
 MAX_LONGUEUR_CIBLE = 1024
@@ -102,6 +104,9 @@ _RE_LANCER_TACHE = re.compile(
     r"^(?:lance|lancer|exécute|execute|démarre|demarre)\s+(?:la\s+)?(?:tâche|tache|routine)\s+([a-z0-9][a-z0-9_-]{0,40})$",
     re.IGNORECASE,
 )
+_RE_RAPPEL = re.compile(r"^(?:(?:rappelle|rappelles|rappeler)[- ]moi|remind me)\s+(.+)$", re.IGNORECASE)
+# Plusieurs demandes, une répétition ou un travail à confier : au modèle de lire la phrase.
+_RAPPEL_COMPLEXE = re.compile(r"\b(?:et|puis|ensuite|tou(?:s|tes) les|chaque|and|then|every|sauf|si|if|unless|ou|or)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -139,6 +144,14 @@ def _dossier_utilisateur(alias: str) -> str:
     return str(home / candidats[0])
 
 
+def _rappel(phrase: str) -> Raccourci | None:
+    m = _RE_RAPPEL.match(phrase)
+    if not m or _RAPPEL_COMPLEXE.search(m[1]):
+        return None
+    lu = heures.separer(m[1], time.time(), "en" if phrase.lower().startswith("remind") else "fr")
+    return Raccourci("outil", "rappel", {"action": "creer", "texte": lu[1], "quand": lu[0]}, f"Rappel : {lu[1]}") if lu else None
+
+
 def analyser_raccourci(texte: str, routines_disponibles: set[str] | None = None) -> Raccourci | None:
     """Reconnaît une commande courte et sans ambiguïté ; renvoie None dès qu'il y a un doute."""
     brut = str(texte or "").strip()
@@ -147,6 +160,8 @@ def analyser_raccourci(texte: str, routines_disponibles: set[str] | None = None)
     s = _normaliser(brut)
     if not s or len(s) > MAX_LONGUEUR_CIBLE:
         return None
+    if len(s) <= MAX_LONGUEUR and (r := _rappel(s)) is not None:
+        return r
     bas = s.lower()
     if any(c in bas for c in _CONNECTEURS_BLOQUANTS):
         return None
@@ -196,10 +211,17 @@ def analyser_raccourci(texte: str, routines_disponibles: set[str] | None = None)
 def formater_reponse(raccourci: Raccourci, resultat: dict, duree_ms: int) -> str:
     """Met en forme le résultat d'un raccourci instantané en réponse courte et lisible."""
     if resultat.get("erreur"):
+        if raccourci.outil == "rappel":
+            return i18n.t("rappels.dit.refus", None, erreur=resultat["erreur"])
         return f"Impossible d'exécuter le raccourci ({duree_ms} ms) : {resultat['erreur']}"
 
     if raccourci.genre == "routine":
         return f"Routine « {raccourci.outil} » lancée ({duree_ms} ms)."
+
+    if raccourci.outil == "rappel":
+        if choix := resultat.get("a_preciser"):
+            return i18n.t("rappels.dit.preciser", None, a=choix[0]["dit"], b=choix[-1]["dit"])
+        return i18n.t("rappels.dit.note", None, texte=resultat["texte"], quand=resultat["quand"], attente=resultat["attente"]) + (" " + resultat["note"] if resultat.get("note") else "")
 
     if raccourci.outil == "ouvrir_sur_pc":
         cible = resultat.get("cible") or raccourci.arguments.get("cible", "")

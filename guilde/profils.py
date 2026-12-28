@@ -86,6 +86,26 @@ GENERIQUE = Profil("generique", "Modèle", r"(?!)", reglages={"courant": {}, "pl
 PROFILS = (QWEN4, QWEN35, GEMMA4, MUSE_GLIMMER)
 
 
+# Profil « petit modèle » : au plus PETIT_MODELE milliards de paramètres, ou un contexte de PETIT_CONTEXTE tokens au plus.
+# Un tel modèle ne reçoit au départ que les outils de base et ceux de son métier (outils.py) : le socle d'un agent pesait
+# 6 900 à 12 700 tokens (mesuré le 27 décembre), trop pour un petit modèle qui s'y perd et le relit lentement.
+PETIT_MODELE = 14
+PETIT_CONTEXTE = 16384
+
+
+def milliards(nom: str | None) -> float | None:
+    """Taille d'un modèle d'après son nom (« Qwen3.5-9B-Q4_K_M.gguf » : 9 ; « …-35B-A3B… » : 35, la taille totale)."""
+    court = str(nom or "").replace("\\", "/").rsplit("/", 1)[-1]
+    m = re.search(r"(?<![\d.])(\d+(?:[.,]\d+)?)\s*b(?![a-z])", court, re.I)
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def petit(nom: str | None, contexte: int | None = None) -> bool:
+    """Le modèle en service est-il petit (taille lue dans son nom, ou petit contexte) ?"""
+    n = milliards(nom)
+    return (n is not None and n <= PETIT_MODELE) or bool(contexte and contexte <= PETIT_CONTEXTE)
+
+
 def reconnaitre(nom: str | None) -> Profil:
     """Le profil d'un modèle, d'après son fichier (« …/Qwen4-35B-….gguf ») ou son nom (« qwen3.5:9b »)."""
     court = str(nom or "").replace("\\", "/").rsplit("/", 1)[-1]

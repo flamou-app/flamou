@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0E18" media="(min-width: 900px)">
   <meta name="theme-color" content="#0D111D">
   <meta name="color-scheme" content="dark">
+  <meta name="google" content="notranslate">
   <title>{{PRODUIT}}</title>
   <link rel="manifest" href="/s/manifest.webmanifest">
   <link rel="icon" href="/s/icone.svg?v=2" type="image/svg+xml">
@@ -32,6 +34,7 @@
       <div class="defile"><div id="liste-equipe"></div><div id="liste-fils"></div></div>
       <div class="moi"><a class="profil-lien" href="#/plus" data-onglet="plus" title="Ton profil et les réglages" data-i18n-title="nav.profil_reglages_titre"><span id="avatar-moi"></span>
         <span class="grandit"><b id="nom-moi" data-i18n="nav.toi">Toi</b><small data-i18n="nav.profil_reglages">Profil et réglages</small></span></a>
+        <a class="rond" href="#/plus/nouveautes" title="Nouveautés" aria-label="Nouveautés" data-i18n-title="app.sec.nouveautes" data-i18n-aria-label="app.sec.nouveautes"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M4 7.5l8 6 8-6"/></svg><b class="pastille-nouv"></b></a>
         <a class="rond" href="#/direct" title="Écran en direct (PC et Chrome)" data-i18n-title="nav.ecran_direct_titre"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg></a></div>
       <div id="poignee-colonne" class="poignee-colonne" role="separator" aria-orientation="vertical" aria-label="Redimensionner le panneau" title="Glisser pour redimensionner : barre étroite, puis masquée · Double-clic pour réinitialiser" data-i18n-aria-label="nav.redimensionner_panneau" data-i18n-title="nav.redimensionner_panneau_titre" tabindex="0"></div>
     </aside>
@@ -57,12 +60,13 @@
       <a href="#/messages" data-onglet="messages"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16v10H8l-4 4z"/></svg><span data-i18n="nav.messages">Messages</span><b class="badge" id="b-fils"></b></a>
       <a href="#/cartes" data-onglet="cartes"><svg class="ic" viewBox="0 0 24 24"><path d="M8 13V6a1.5 1.5 0 013 0v6M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6 7s-5-2-6.5-4.5L3 12.5a1.5 1.5 0 012.5-1.5L8 13"/></svg><span data-i18n="nav.a_decider">À décider</span><b class="badge b-cartes"></b></a>
       <a href="#/taches" data-onglet="taches"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12l3 3 5-6"/></svg><span data-i18n="nav.taches">Tâches</span></a>
-      <a href="#/plus" data-onglet="plus"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.9-3.7 3.9-6 7.5-6s6.6 2.3 7.5 6"/></svg><span id="avatar-moi-menu" class="avatar-menu" hidden></span><span data-i18n="nav.profil">Profil</span></a>
+      <a href="#/plus" data-onglet="plus"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.9-3.7 3.9-6 7.5-6s6.6 2.3 7.5 6"/></svg><span id="avatar-moi-menu" class="avatar-menu" hidden></span><span data-i18n="nav.profil">Profil</span><b class="pastille-nouv"></b></a>
     </nav>
   </div>
   <div id="premier" class="pas-a-pas" hidden></div>
   <div id="voile" hidden></div>
   <div id="maj" class="verre" role="status" hidden></div>
+  <div id="rappels-sonnes" role="alert" hidden></div>
   <div id="toasts" aria-live="polite"></div>
   <dialog id="modale"><div id="modale-corps"></div></dialog>
 </body>

@@ -16,6 +16,7 @@ import re
 import threading
 import time
 import traceback
+from contextlib import contextmanager
 from typing import Callable
 
 from .produit import PRODUIT
@@ -88,6 +89,7 @@ class Orchestrateur:
         # conversations confiées à une IA externe (abonnement ou clé) : elles avancent en parallèle du modèle local, et
         # plusieurs à la fois entre elles (elles n'occupent ni la carte ni la mémoire).
         self._annul_loc = Annulation()
+        self._presses = 0                 # demandes directes de l'écran en cours (passer_devant)
         self._en_cours_loc: dict | None = None
         self._voies_ext = [Voie() for _ in range(VOIES_EXTERNES)]
         # Deuxième voie locale : seulement quand le modèle tient tout entier dans la carte (deux réponses à la fois y
@@ -131,6 +133,7 @@ class Orchestrateur:
         self._fil_ext = externes[0]
         self._fils = [threading.Thread(target=self._boucle, name="orchestrateur", daemon=True),
                       threading.Thread(target=self._vigie, name="vigie", daemon=True),
+                      threading.Thread(target=self._boucle_rappels, name="rappels", daemon=True),
                       threading.Thread(target=self._boucle_appoint, name="orchestrateur-2", daemon=True), *externes]
         for t in self._fils:
             t.start()
@@ -316,11 +319,26 @@ class Orchestrateur:
         m = c.modele(row["fil"])
         return (m == "claude" or m.startswith("api:")) and c.sans_local(row["fil"])
 
+    @contextmanager
+    def passer_devant(self):
+        """L'écran attend une réponse courte du modèle : les lectures d'avance s'arrêtent et ne reprennent qu'après."""
+        with self._choix:
+            self._presses += 1
+        try:
+            for r, annulation in self._travaux():
+                if r is not None and r["type"] == "rechauffage":
+                    annulation.lever()
+            yield
+        finally:
+            with self._choix:
+                self._presses -= 1
+
     def _executables(self, voie: str = "locale") -> list:
         if self.retenu or arret_global(self.base) or (self.mode is not None and self.mode.bascule):
             return []
         lignes = self.base.tous("SELECT * FROM file WHERE etat='attente' ORDER BY priorite, id LIMIT 50")
-        prets = [r for r in lignes if r["agent"] is None or self.equipe.etat_agent(r["agent"]) == "actif"]
+        prets = [r for r in lignes if (r["agent"] is None or self.equipe.etat_agent(r["agent"]) == "actif")
+                 and not (self._presses and r["type"] == "rechauffage")]
         if self._fil_ext is None:
             return prets
         return [r for r in prets if self.externe(r) == (voie == "externe")]
@@ -404,6 +422,8 @@ class Orchestrateur:
                     continue
                 self._pause()
                 continue
+            if (secours := getattr(getattr(self.moteur, "claude", None), "secours", None)) is not None:
+                secours.retour()
             if self._modele_principal_pour(prets[0]):
                 continue              # le modèle principal revient : ce travail attend la fin de la bascule
             if (row := self._prendre_local(prets[0])) is not None:
@@ -490,6 +510,16 @@ class Orchestrateur:
                 except Exception as e:  # noqa: BLE001
                     self.signaler("erreur", {"type": "gardes", "agent": None, "erreur": str(e), "definitif": False})
 
+    def _boucle_rappels(self) -> None:
+        """Les rappels sonnent à la seconde. Hors de la vigie, qui attend parfois un compte mail ou GitHub. « Tout arrêter » ne
+        les retient pas : prévenir l'utilisateur n'est pas le travail d'un agent, et une tâche créée attend alors dans la file."""
+        while not self._stop.wait(1.0):
+            try:
+                if self.routines is not None:
+                    self.routines.rappels.tic()
+            except Exception as e:  # noqa: BLE001 — un rappel fautif ne doit pas faire taire les suivants
+                self.signaler("erreur", {"type": "rappels", "agent": None, "erreur": str(e), "definitif": False})
+
     def _noter_sommeil(self, endormi: bool) -> None:
         if endormi and not self.sommeil:
             # Le sommeil a vidé le cache : plus aucune conversation n'est chaude.
@@ -568,6 +598,17 @@ class Orchestrateur:
                 return r
         return None
 
+    def _lancer_secours(self) -> None:
+        """Notre moteur est en panne et l'utilisateur a choisi un autre modèle de ce PC pour ce cas : il démarre (secours.py)."""
+        secours = getattr(getattr(self.moteur, "claude", None), "secours", None)
+        if secours is None or getattr(self, "mode", None) is None or not (ident := secours.a_lancer()):
+            return
+        try:
+            self.mode.basculer(f"modele:{ident}", self, qui="modèle de secours", action=self.ia.action_changer(ident))
+            self.equipe.prevenir(f"Message de {PRODUIT} : le modèle de ce PC est en panne. {secours.nom()} démarre à sa place.")
+        except ValueError as e:
+            self.signaler("erreur", {"type": "secours", "agent": None, "erreur": str(e), "definitif": False})
+
     def _pause(self) -> None:
         self.etat = "pause"
         self.pause_vue = True
@@ -580,6 +621,7 @@ class Orchestrateur:
             i += 1
             if self.llm.sante():
                 break
+            self._lancer_secours()
             if self._relais() is not None:
                 return             # Claude peut avancer ces conversations ; la pause reprendra après
         if self._stop.is_set():
@@ -628,6 +670,8 @@ class Orchestrateur:
                     self.base.x("UPDATE tours SET etat='echec', fin=? WHERE agent=? AND fil=? AND etat='en_cours'",
                                 (maintenant(), row["agent"], row["fil"]))
                     self.equipe.echec(row["agent"], row["fil"], erreur["erreur"])
+                    if row["fil"]:
+                        self._diffuser(row["fil"], "rien", f"agent:{row['agent']}", "")      # sa bulle « en train de travailler » s'efface
                 if row["type"] == "routine" and self.routines is not None:
                     self.routines._noter(charge.get("nom", "?"), charge.get("declenche_le", maintenant()), "echec",
                                          erreur["erreur"])

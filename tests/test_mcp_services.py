@@ -213,8 +213,9 @@ def test_programme_bloque_ou_tombe_est_relance(tmp_path):
 def test_programme_tombe_mais_pas_encore_disparu(tmp_path):
     """Sa sortie est fermée et il met du temps à s'éteindre (vu sous Windows) : la demande suivante en relance un neuf."""
     prog, trace = tmp_path / "p.py", tmp_path / "trace"
-    prog.write_text(BLOQUE.replace("os._exit(3)", "os.close(1); time.sleep(600)"))
-    regler(tmp_path, outil={"commande": [sys.executable, str(prog), str(trace)], "agents": ["a"], "delai": 20})
+    prog.write_text(BLOQUE.replace("os._exit(3)", "os.close(1); time.sleep(600)"), encoding="utf-8")
+    python = getattr(sys, "_base_executable", "") or sys.executable      # Windows : le lanceur d'un venv garderait la sortie ouverte
+    regler(tmp_path, outil={"commande": [python, str(prog), str(trace)], "agents": ["a"], "delai": 20})
     m = ServeursMCP(tmp_path)
     try:
         m.lister("outil", "a")

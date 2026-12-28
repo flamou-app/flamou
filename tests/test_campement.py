@@ -56,6 +56,13 @@ def test_interface_du_campement(g):
         assert c.get("/s/campement.js").status_code == 200
 
 
+def test_le_campement_ne_defile_pas_dans_le_vide():
+    """Le marteau du Forgeron, invisible au repos, dépassait sous le paysage ; un campement caché (téléphone) ne se dessine pas."""
+    regle = (STATIQUE / "app.css").read_text(encoding="utf-8").split("\n.veillee {", 1)[1].split("}", 1)[0]
+    assert "overflow: clip" in regle
+    assert "if (!v.clientWidth) return;" in (STATIQUE / "campement.js").read_text(encoding="utf-8")
+
+
 def test_le_feu_et_son_bois():
     from pathlib import Path
     import guilde.web
@@ -514,8 +521,8 @@ def test_vie_attente_au_campement():
         assert sel in css, sel
     assert "#cercle .autour.vie-marche .nom-feu" in css and 'el.classList.add("vie-marche")' in ca
     assert "@keyframes luciole-aile" in css and "aile-g" in ca
-    assert 'const CACHE = "guilde-v122";' in sw
-    assert 'const CACHE = "guilde-v122";' in sw
+    assert 'const CACHE = "guilde-v139";' in sw
+    assert 'const CACHE = "guilde-v139";' in sw
 
 
 def test_pancartes_compactes_sans_disponible():

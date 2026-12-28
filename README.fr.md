@@ -39,6 +39,8 @@ Chaque projet a son établi : une tente avec son équipe, sa conversation, sa m�
 - **14 familles d'outils**, données agent par agent : fichiers, mail, Chrome, terminal en bac à sable, git, bureau, Android, services MCP, 3D locale et d'autres.
 - **De vrais documents, et des totaux justes.** Les agents lisent Excel, Word, PowerPoint, LibreOffice et PDF, créent des fichiers Word, Excel et PDF, transcrivent un enregistrement et lisent un scan, sur ton PC. Les totaux des tableaux sont recalculés par le programme, sans IA.
 - **Une mémoire que tu peux ouvrir.** Cinq couches lisibles, gardées sur ton PC avec leur historique. Tu peux les corriger et annuler un changement.
+- **La barre rapide.** Ctrl+Alt+F, dans n'importe quelle application, pour demander quelque chose à un agent et lire sa réponse sur place. Elle est active d'office ; le premier lancement te le dit et permet de la couper.
+- **Les rappels** sonnent sur le PC et le téléphone, ou confient un travail à un agent à l'heure dite.
 - **Les routines** partent à une heure donnée ou sur un événement : un fichier, une page web, un webhook, une tâche terminée. Elles se taisent quand il n'y a rien à signaler.
 
 ### Ton téléphone garde le lien
