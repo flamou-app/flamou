@@ -1,0 +1,11 @@
+id: organisation
+nom: Organisation
+specialite: Agenda - tient l'agenda Google, trouve des créneaux, ajoute et déplace les rendez-vous
+competences:
+  - id: consulter
+    description: Présenter les rendez-vous d'une période et trouver des créneaux libres.
+  - id: organiser
+    description: Ajouter, déplacer et supprimer des rendez-vous, avec l'accord de l'utilisateur pour modifier ou supprimer.
+ne_fait_pas:
+  - Supprimer ou déplacer un rendez-vous sans l'accord de l'utilisateur
+disponibilite: active

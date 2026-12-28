@@ -108,13 +108,15 @@ class Forgeron:
 
     def acces_possibles(self) -> dict:
         """Ce qu'un agent peut recevoir : familles d'outils (mémoire et équipe : toujours), applications, dépôts de
-        code, comptes mail — avec, pour chaque application, ses outils directs actuels."""
+        code, comptes (mail ou agenda) — avec, pour chaque application, ses outils directs actuels."""
         from .outils import FAMILLES, LIBELLES_FAMILLES, TOUJOURS
         apps = self._reglages("applications")
         out = {"familles": {f: LIBELLES_FAMILLES[f] for f in FAMILLES if f not in TOUJOURS and f != "forgeron"},
                "applications": {n: {"description": (c or {}).get("description", ""),
                                     "outils_directs": (c or {}).get("natifs") or []} for n, c in apps.items()},
                "projets": sorted(self._reglages("projets")), "comptes": sorted(self._reglages("comptes")),
+               "genres_comptes": {n: "agenda" if (c or {}).get("type") == "agenda" else "mail"
+                                  for n, c in self._reglages("comptes").items()},
                "espaces": self._espaces_possibles()}
         if self.outils is not None:
             from .outils import FAMILLE_DE, SOCLE
@@ -213,8 +215,11 @@ class Forgeron:
             out["familles"].append("applications")        # une application vient avec les outils pour s'en servir
         if out.get("projets") and "code" not in out.setdefault("familles", []):
             out["familles"].append("code")
-        if out.get("comptes") and "mail" not in out.setdefault("familles", []):
-            out["familles"].append("mail")
+        types = {n: (c or {}).get("type") for n, c in self._reglages("comptes").items()}
+        for compte in out.get("comptes") or []:
+            famille = "agenda" if types.get(compte) == "agenda" else "mail"     # un agenda : ses outils, pas ceux des mails
+            if famille not in out.setdefault("familles", []):
+                out["familles"].append(famille)
         if out.get("espaces") and "fichiers" not in out.setdefault("familles", []):
             out["familles"].append("fichiers")         # l'espace se lit avec les outils du dossier partagé
         if agent:
@@ -294,7 +299,7 @@ class Forgeron:
         """La proposition en une phrase, pour la carte de validation de l'utilisateur."""
         from .outils import LIBELLES_FAMILLES
         morceaux = [f"outils : socle (mémoire, équipe, carnet, demander_outil, aide_outil), mémoire et équipe" + "".join(f", {LIBELLES_FAMILLES[f]}" for f in acces.get("familles") or [])]
-        for cle, nom in (("applications", "application"), ("projets", "dépôt de code"), ("comptes", "compte mail"),
+        for cle, nom in (("applications", "application"), ("projets", "dépôt de code"), ("comptes", "compte (mail ou agenda)"),
                          ("espaces", "espace du projet")):
             if acces.get(cle):
                 morceaux.append(f"{nom}{'s' if len(acces[cle]) > 1 else ''} {', '.join(acces[cle])}")

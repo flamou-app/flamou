@@ -29,7 +29,7 @@ RACINE = Path(__file__).resolve().parent.parent
 # Les exemples du projet. Tout le reste est refusé : un nouvel exemple s'écrit avec ceux-ci, ou s'ajoute ici.
 ADRESSES_IP = {"10.0.0.5", "192.168.1.1", "192.168.1.20", "192.168.1.24", "100.64.0.1", "100.64.0.9"}
 COURRIELS = {"a@b.fr", "b@x.fr", "a@wanadoo.fr", "a@outlook.com", "a@orange.fr", "a@monsite.fr", "a@hotmail.com",
-             "git@github.com", "jeton@github.com"}
+             "git@github.com", "jeton@github.com", "flamou@projet-test.iam.gserviceaccount.com"}
 COMPTES = {"a b", "a", "camille", "zoé", "léa", "lea", "exemple", "toi", "nom", "runner", "user"}
 DOMAINES = re.compile(r"(^|\.)(exemple|example|test|invalid|localhost)(\.[a-z]+)?$", re.I)
 PRIVEES = [ipaddress.ip_network(x) for x in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")]

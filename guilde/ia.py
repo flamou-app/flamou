@@ -98,7 +98,12 @@ def effacer_partiel(dossier: Path) -> None:
         dossier.rmdir()
 
 
-NOUVEL_ESSAI = 2.0           # secondes avant le second essai d'une IA en ligne
+NOUVEL_ESSAI = 2.0           # secondes avant le premier nouvel essai d'une IA en ligne
+# Un service débordé (502, 503, 529 : fréquent chez Gemini avec une clé gratuite) se remet souvent en quelques secondes :
+# trois nouveaux essais, de plus en plus espacés (2, 6 puis 14 s), ou après le délai que le service demande (30 s au plus).
+NOUVEAUX_ESSAIS = 3
+ATTENTE_MAX = 30.0
+SURCHARGE = (502, 503, 529)
 # Gemini (depuis la 3) signe sa réflexion sur le premier appel d'outil d'une réponse et refuse la suite (erreur 400) si cette
 # signature ne lui revient pas, dans le champ « extra_content » de l'appel. Un appel qu'il n'a pas écrit (autre modèle, ancien
 # historique) porte à la place la valeur que sa documentation prévoit pour ce cas.
@@ -189,6 +194,14 @@ def plus_leger(options: list[str]) -> list[str] | None:
 def _dossier(fichier: str) -> str:
     """Le dossier d'un modèle, d'après son (premier) fichier."""
     return re.sub(r"(-\d{5}-of-\d{5})?\.gguf$", "", Path(fichier).name, flags=re.I)
+
+
+def _delai_demande(r: httpx.Response, defaut: float) -> float:
+    """Le délai que le service demande avant de réessayer (Retry-After, en secondes), plafonné ; sinon « defaut »."""
+    try:
+        return min(max(float(r.headers.get("retry-after", "")), 0.0), ATTENTE_MAX)
+    except ValueError:
+        return defaut
 
 
 class IA:
@@ -918,20 +931,28 @@ class IA:
         debut = time.monotonic()
         res: dict = {}
 
+        def annule() -> bool:
+            return annulation is not None and annulation.levee
+
         def appeler():
-            for essai in (1, 2):
+            for essai in range(NOUVEAUX_ESSAIS + 1):
                 res.clear()
                 try:
                     res["r"] = self._http.post(f"{FOURNISSEURS[f]['url']}/chat/completions", headers=self._entetes(f, cle),
                                                json=corps, timeout=300)
                 except httpx.HTTPError as ex:
                     res["e"] = ex
-                # Un accroc passager (pas connecté, serveur débordé) : un seul nouvel essai. Jamais après une attente trop
-                # longue ou une limite d'usage : la réponse a pu être facturée, ou le sera encore refusée.
-                passager = isinstance(res.get("e"), httpx.ConnectError) or ("r" in res and res["r"].status_code in (502, 503, 529))
-                if not passager or essai == 2 or (annulation is not None and annulation.levee):
+                # Un accroc passager (pas connecté, serveur débordé) : nouvel essai, de plus en plus tard. Jamais après une
+                # attente trop longue ou une limite d'usage : la réponse a pu être facturée, ou le sera encore refusée.
+                passager = isinstance(res.get("e"), httpx.ConnectError) or ("r" in res and res["r"].status_code in SURCHARGE)
+                if not passager or essai == NOUVEAUX_ESSAIS or annule():
                     return
-                time.sleep(NOUVEL_ESSAI)
+                attente = NOUVEL_ESSAI * (2 ** (essai + 1) - 1)
+                if "r" in res:
+                    attente = _delai_demande(res["r"], attente)
+                fin = time.monotonic() + attente
+                while not annule() and (reste := fin - time.monotonic()) > 0:
+                    time.sleep(min(reste, 0.2))
         t = threading.Thread(target=appeler, daemon=True)
         t.start()
         while t.is_alive():
@@ -945,6 +966,8 @@ class IA:
             raise ErreurIA(f"{nom} refuse la clé")
         if r.status_code == 429:
             raise ErreurIA(f"{nom} : limite d'usage ou crédit épuisé")
+        if r.status_code in SURCHARGE:
+            raise ErreurIA(f"{nom} est surchargé en ce moment (erreur {r.status_code}, chez {FOURNISSEURS[f]['societe']})")
         if r.status_code >= 400:
             raise ErreurIA(f"{nom} : erreur {r.status_code} {r.text[:200]}")
         d = r.json()

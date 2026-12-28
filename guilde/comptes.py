@@ -27,6 +27,7 @@ import yaml
 
 from .produit import PRODUIT
 from . import courrier
+from .agenda import AgendaGoogle, ErreurAgenda
 from .courrier import BoiteMail
 from .fichiers import FUSEAU, ecrire_atomique
 
@@ -54,6 +55,7 @@ class Comptes:
         self._transport = transport          # tests : faux Google
         self._gmail: dict = {}
         self._imap: dict[str, tuple[str, BoiteMail]] = {}
+        self._agendas: dict[str, AgendaGoogle] = {}
 
     def config(self) -> dict:
         if not self.fichier.exists():
@@ -100,7 +102,36 @@ class Comptes:
         return alertes
 
     def comptes_pour(self, agent: str) -> list[str]:
-        return [n for n, c in self.config().items() if agent in (c.get("agents") or [])]
+        """Ses boîtes mail (les agendas ont leur propre liste)."""
+        return [n for n, c in self.config().items() if agent in (c.get("agents") or []) and c.get("type") != "agenda"]
+
+    def agendas_pour(self, agent: str) -> list[str]:
+        return [n for n, c in self.config().items() if agent in (c.get("agents") or []) and c.get("type") == "agenda"]
+
+    def agenda(self, nom: str, agent: str | None = None) -> AgendaGoogle:
+        """L'agenda de ce nom. Sans nom : le seul de cet agent."""
+        if not nom and agent is not None:
+            siens = self.agendas_pour(agent)
+            if len(siens) != 1:
+                raise ErreurAgenda(f"précise l'agenda : {', '.join(siens)}" if siens else
+                                   "tu n'as accès à aucun agenda : l'utilisateur le connecte dans la page Connexions")
+            nom = siens[0]
+        c = self.config().get(nom)
+        if c is None or c.get("type") != "agenda":
+            siens = self.agendas_pour(agent) if agent is not None else [n for n, x in self.config().items() if x.get("type") == "agenda"]
+            raise ErreurAgenda(f"agenda inconnu : {nom} (les tiens : {', '.join(siens) or 'aucun'})")
+        if agent is not None and agent not in (c.get("agents") or []):
+            raise ErreurAgenda(f"tu n'as pas accès à l'agenda {nom} : demande à l'utilisateur (page Connexions)")
+        a = self._agendas.get(nom)
+        if a is None or a.calendrier != c.get("adresse"):
+            if a is not None:
+                a.fermer()
+            a = self._agendas[nom] = AgendaGoogle(nom, str(c.get("adresse") or ""), self.trousseau, self._transport)
+        return a
+
+    def oublier_agenda(self, nom: str) -> None:
+        if (a := self._agendas.pop(nom, None)) is not None:
+            a.fermer()
 
     def boite(self, nom: str, agent: str | None = None) -> "Gmail | BoiteMail":
         """La boîte mail de ce nom, quel que soit le fournisseur. Sans nom : la seule de cet agent."""
@@ -110,6 +141,8 @@ class Comptes:
             if not nom:
                 raise ErreurCompte(f"précise le compte : {', '.join(siens)}")
         c = self.config().get(nom)
+        if c is not None and c.get("type") == "agenda":
+            raise ErreurCompte(f"{nom} est un agenda, pas une boîte mail : outils agenda_*")
         if c is None or c.get("type") != "imap":
             return self.gmail(nom, agent)
         self._droit(nom, c, agent)
@@ -129,6 +162,9 @@ class Comptes:
         for _, b in self._imap.values():
             b.fermer()
         self._imap.clear()
+        for a in self._agendas.values():
+            a.fermer()
+        self._agendas.clear()
 
     def _droit(self, nom: str, c: dict, agent: str | None) -> None:
         if agent is not None and agent not in (c.get("agents") or []):
@@ -147,7 +183,8 @@ class Comptes:
     def etat(self) -> list[dict]:
         cles = set(self.trousseau.lister())
         return [{"nom": n, "type": c.get("type"), "adresse": c.get("adresse", ""), "agents": c.get("agents") or [],
-                 "connecte": f"{n}:{'motdepasse' if c.get('type') == 'imap' else 'refresh'}" in cles} for n, c in self.config().items()]
+                 "connecte": (f"agenda:{n}:cle" if c.get("type") == "agenda" else
+                              f"{n}:{'motdepasse' if c.get('type') == 'imap' else 'refresh'}") in cles} for n, c in self.config().items()]
 
 
 # --- Gmail ---------------------------------------------------------------------------

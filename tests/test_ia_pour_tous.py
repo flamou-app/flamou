@@ -313,6 +313,37 @@ def test_gemini_recoit_la_signature_de_ses_appels_d_outils(vierge, monkeypatch):
     assert "extra_content" not in module_ia.IA._nettoyer(signe, "grok")["tool_calls"][0]
 
 
+
+def test_gemini_surcharge_sans_ia_sur_le_pc(vierge, monkeypatch):
+    """Sans IA sur ce PC, Gemini débordé (503) : Flamou réessaie, ne prétend pas qu'un modèle local répond, puis dit simplement
+    que le service est surchargé."""
+    monkeypatch.setattr(module_ia, "NOUVEL_ESSAI", 0)
+    s = faux_ia.servir("fournisseur")
+    monkeypatch.setitem(module_ia.FOURNISSEURS["gemini"], "url", s.url + "/v1beta/openai")
+    appels = []
+
+    def deborde(self, d):
+        appels.append(1)
+        return self.json([{"error": {"code": 503, "message": "The model is overloaded. Please try again later.", "status": "UNAVAILABLE"}}], 503)
+    monkeypatch.setattr(faux_ia.OpenAI, "openai", deborde)
+    with TestClient(creer_app(vierge, None, {"testserver"})) as c:
+        c.post("/api/appairer", json={"code": Acces(vierge.base).creer_code("t"), "nom": "PC"}, headers=H)
+        assert c.post("/api/ia/externes/gemini/cle", json={"cle": "AIza-cle-de-test-0123"}, headers=H).status_code == 200
+        c.post("/api/ia/externes/gemini", json={"modele": "gemini-3.8-flash"}, headers=H)
+        orch = vierge.orchestrateur()
+        orch.demarrer()
+        try:
+            vierge.equipe.publier("prive:majordome", "utilisateur", "Bonjour")
+            assert orch.attendre_calme(30)
+        finally:
+            orch.arreter()
+        textes = [m["texte"] for m in vierge.base.tous("SELECT texte FROM journal WHERE auteur='guilde' ORDER BY id")]
+    assert not any("modèle local" in t for t in textes), textes
+    assert sum("nouvel essai dans un instant" in t for t in textes) == 1, textes
+    assert any("n'a pas pu répondre. Le service d'IA en ligne est surchargé" in t for t in textes), textes
+    assert len(appels) == 3 * (module_ia.NOUVEAUX_ESSAIS + 1)       # trois tours, chacun avec ses nouveaux essais, jamais plus
+
+
 # --- le PC (C3) ------------------------------------------------------------------------------------
 
 def pc(tmp_path, monkeypatch, memoire, *cartes, disque=500) -> dict:

@@ -15,6 +15,7 @@ SSL = "ConnectError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed:
     (SSL, "Le site www.meteo.example ne répond pas correctement."), ("ReadTimeout: timed out", "La connexion à un site"),
     ("ErreurModele: HTTP 400 : request exceeds the available context size", "trop longue"), ("ErreurModele: HTTP 500 : CUDA out of memory", "mémoire"),
     ("ErreurModele: HTTP 401 sur /v1 : bad key", "refusé la connexion"), ("ErreurModele: HTTP 429", "limite"), ("ErreurModele: JSON invalide", "Le modèle a eu un problème"),
+    ("ErreurModele: Gemini est surchargé en ce moment (erreur 503, chez Google)", "surchargé"), ("ErreurModele: HTTP 503 : loading model", "Le modèle a eu un problème"),
     ("OSError: [Errno 28] No space left on device", "disque"), ("KeyError: 'x'", "inattendu"), ("OperationalError: database is locked", "inattendu")])
 def test_dit_simplement(erreur, cause):
     dit, quoi = pannes.expliquer(erreur)

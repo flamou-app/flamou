@@ -1,5 +1,5 @@
 // Service worker de Guilde : l'interface s'ouvre vite (coquille en cache), l'API n'est jamais mise en cache.
-const CACHE = "guilde-v139";
+const CACHE = "guilde-v140";
 // avatars3d.js, flamme.js, sons.js, les enregistrements des sons et le logo sont mis en cache à part : s'ils manquent (serveur pas encore redémarré), le reste s'installe quand même.
 const COQUILLE = ["/", "/s/i18n.js", "/s/app.js", "/s/nouveautes.js", "/s/campement.js", "/s/pancarte.js", "/s/etapes.js", "/s/decor.js", "/s/forge.js", "/s/etabli.js", "/s/tente.js", "/s/menu.js", "/s/parcours.js", "/s/maj.js", "/s/rappels.js", "/s/solidite.js", "/s/capacites.js", "/s/bibliotheque.js", "/s/decider.js", "/s/medias.js", "/s/reglages-chat.js", "/s/installations.js", "/s/dictee.js", "/s/visuels.js", "/s/dictee-worklet.js", "/s/mains-libres.js", "/s/oreille.js", "/s/selecteur-modele.js", "/s/controle-pc.js", "/s/presence-bureau.js", "/s/presence-bureau.css", "/s/overlay-pc.html", "/s/overlay-pc.js", "/s/barre.html", "/s/barre.js", "/s/barre.css", "/s/barre-reglages.js", "/s/avatars.js", "/s/icones.js", "/s/app.css", "/s/manifest.webmanifest", "/s/icone.svg", "/s/icone-192.png?v=2"];
 

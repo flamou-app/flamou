@@ -37,7 +37,7 @@ export const engage = (v) => urgence(v) < 2;
 
 // Le genre de la demande : son icône et son nom, en tête de carte.
 const NATURES = {
-  mail_envoyer: ["enveloppe", "decider.nature.mail", "Mail"], mail_corbeille: ["corbeille", "decider.nature.suppression", "Suppression"], nav_envoyer_message: ["bulle", "decider.nature.message", "Message"],
+  mail_envoyer: ["enveloppe", "decider.nature.mail", "Mail"], mail_corbeille: ["corbeille", "decider.nature.suppression", "Suppression"], agenda_supprimer: ["corbeille", "decider.nature.suppression", "Suppression"], agenda_modifier: ["calendrier", "decider.nature.agenda", "Agenda"], nav_envoyer_message: ["bulle", "decider.nature.message", "Message"],
   supprimer_fichier: ["corbeille", "decider.nature.suppression", "Suppression"], forge_installer: ["etincelle", "decider.nature.installation", "Installation"], demander_outil: ["cle", "decider.nature.nouvel_outil", "Nouvel outil"],
   reviser_outils: ["cle", "decider.nature.outils", "Outils"], achat: ["panier", "decider.nature.achat", "Achat"], publication: ["megaphone", "decider.nature.publication", "Publication"],
   installation_3d: ["etincelle", "decider.nature.installation", "Installation"], installation: ["boite", "decider.nature.installation", "Installation"], telephone: ["telephone", "decider.nature.telephone", "Téléphone"], telephone_secret: ["cadenas", "decider.nature.mot_de_passe", "Mot de passe"],

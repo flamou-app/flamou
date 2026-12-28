@@ -521,8 +521,8 @@ def test_vie_attente_au_campement():
         assert sel in css, sel
     assert "#cercle .autour.vie-marche .nom-feu" in css and 'el.classList.add("vie-marche")' in ca
     assert "@keyframes luciole-aile" in css and "aile-g" in ca
-    assert 'const CACHE = "guilde-v139";' in sw
-    assert 'const CACHE = "guilde-v139";' in sw
+    assert 'const CACHE = "guilde-v140";' in sw
+    assert 'const CACHE = "guilde-v140";' in sw
 
 
 def test_pancartes_compactes_sans_disponible():

@@ -4,6 +4,17 @@ Ce qui change d'une version à l'autre, la plus récente en premier.
 
 Une mise à jour conserve tes données locales et en crée une copie avant conversion.
 
+## [0.1.0-beta.7] — 28 décembre 2026
+
+> Google Agenda n'a pas encore été essayé avec un vrai compte Google, ni sous Windows : seulement avec un faux service Google dans nos tests. Dis-nous si quelque chose coince.
+
+### Ajouté
+- **Google Agenda** : nouvelle carte dans la page Connexions. Tu crées une fois chez Google un « compte de service » pour Flamou (la page te guide pas à pas), puis tu lui partages ton agenda. Les agents qui y ont accès voient tes rendez-vous, trouvent des créneaux libres et en ajoutent ; modifier ou supprimer un rendez-vous passe toujours par ton accord. Aucune invitation n'est envoyée. Retirer le partage dans Google Agenda coupe l'accès.
+- **Agent Organisation** : un nouveau modèle d'agent qui tient ton agenda Google.
+
+### Corrigé
+- **IA en ligne surchargée** : quand Gemini (ou une autre IA en ligne) répond « erreur 503 », serveurs débordés, Flamou réessaie maintenant trois fois en espaçant les essais (2, 6 puis 14 secondes) au lieu d'abandonner presque aussitôt. Sans IA sur le PC, il n'annonce plus à tort que « le modèle local répond à sa place », et l'erreur dit simplement que le service est surchargé, avec quoi faire.
+
 ## [0.1.0-beta.6] — 28 décembre 2026
 
 ### Corrigé

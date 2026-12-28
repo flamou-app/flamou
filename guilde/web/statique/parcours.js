@@ -6,8 +6,8 @@ import { t, trad, definirLangue, langueActuelle, NOMS_LANGUES, unites } from "/s
 const $ = (s, r = document) => r.querySelector(s);
 const etapes = (n) => `<div class="pas-points">${[t("nav.toi", "Toi"), t("parcours.etape.ia", "Ton IA"), t("parcours.x.ton_premier_agent", "Ton premier agent")].map((t, i) => `<span class="${i + 1 === n ? "ici" : i + 1 < n ? "fait" : ""}"${i + 1 === n ? ' aria-current="step"' : ""}>
   <i>${i + 1 < n ? ico("coche", 12) : i + 1}</i><b>${t}</b></span>`).join("")}</div>`;
-const ICONES = { mail: "enveloppe", service: "fil", programme: "puce", navigateur: "globe" };
-const pour = { mail: t("parcours.x.une_boite_mail", "une boîte mail"), navigateur: t("parcours.x.ton_navigateur_chrome", "ton navigateur Chrome") };
+const ICONES = { mail: "enveloppe", agenda: "calendrier", service: "fil", programme: "puce", navigateur: "globe" };
+const pour = { mail: t("parcours.x.une_boite_mail", "une boîte mail"), agenda: t("parcours.agenda.ton_agenda", "ton agenda Google"), navigateur: t("parcours.x.ton_navigateur_chrome", "ton navigateur Chrome") };
 const adresseSure = (u) => /^https:\/\/|^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u || "");      // jamais « javascript: » venu d'un service
 
 export function parcours(o) {
@@ -1073,8 +1073,9 @@ export function parcours(o) {
   // --- connexions : la page -------------------------------------------------------------------------------
 
   const nomsAgents = (ids) => { const n = ids.map((a) => esc(E.agents[a]?.nom || a)); return n.length > 2 ? `${t("parcours.x.et_autre", "{a} et {b} autre{c}", { a: n.slice(0, 2).join(", "), b: n.length - 2, c: n.length > 3 ? "s" : "" })}` : n.join(" et "); };
-  const nomDe = (c) => (c.genre === "mail" ? t("parcours.x.courrier", "Courrier") : c.nom);
-  const sousDe = (c) => (c.genre === "mail" ? `${c.nom} · ${c.sous}` : c.genre === "navigateur" ? t("parcours.x.extension", "Extension {{PRODUIT}}") : c.sous);
+  const nomDe = (c) => (c.genre === "mail" ? t("parcours.x.courrier", "Courrier") : c.genre === "agenda" ? t("parcours.agenda.nom", "Google Agenda") : c.nom);
+  const sousDe = (c) => (c.genre === "mail" || c.genre === "agenda" ? c.nom : c.genre === "navigateur" ? t("parcours.x.extension", "Extension {{PRODUIT}}") : c.sous)
+    + (c.genre === "mail" ? ` · ${c.sous}` : "");
   function etatDe(c) {
     if (c.en_cours) return ["pause", c.en_cours];
     if (c.souci) return ["pause", c.genre === "navigateur" ? t("parcours.x.pas_relie_ouvre_chrome_sur", "Pas relié : ouvre Chrome sur le PC") : c.souci === "pas connecté" ? t("parcours.x.reconnecter", "À reconnecter") : `${t("parcours.x.reconnecter_2", "À reconnecter : {a}", { a: c.souci })}`];
@@ -1106,6 +1107,7 @@ export function parcours(o) {
     $("#vue").innerHTML = `<div class="page" id="page-connexions">${la.length ? `<h2>${t("app.x.connecte_2", "Connecté")}</h2><div class="tuiles">${la.map(tuile).join("")}</div>` : ""}
       <h2>${t("parcours.x.connecter_2", "À connecter")}</h2><div class="tuiles">
       ${aConnecter("enveloppe", t("parcours.x.une_boite_mail_2", "Une boîte mail"), "Orange, Yahoo, iCloud, Free, Gmail…", t("parcours.x.chercher_lire_preparer_des_reponses", "Chercher, lire, préparer des réponses. L'envoi passe toujours par toi."), "#/connecter/mail", t("parcours.x.connecter_3", "Connecter"))}
+      ${aConnecter("calendrier", t("parcours.agenda.nom", "Google Agenda"), t("parcours.agenda.sous", "Tes rendez-vous"), t("parcours.agenda.texte", "Voir, ajouter et déplacer tes rendez-vous. Modifier ou supprimer passe par toi."), "#/connecter/agenda", t("parcours.x.connecter_3", "Connecter"))}
       ${aConnecter("fil", t("parcours.x.un_service_en_ligne", "Un service en ligne"), t("parcours.x.notes_agenda_projets_fichiers", "Notes, agenda, projets, fichiers…"), t("parcours.x.tu_te_connectes_sur_le", "Tu te connectes sur le site du service. {{PRODUIT}} ne voit jamais ton mot de passe."), "#/connecter/service", t("parcours.x.connecter_3", "Connecter"))}
       ${nav?.jamais ? aConnecter("globe", t("parcours.x.ton_navigateur_chrome_2", "Ton navigateur Chrome"), t("parcours.x.extension", "Extension {{PRODUIT}}"), t("parcours.x.tes_agents_cherchent_et_lisent", "Tes agents cherchent et lisent sur le web devant toi. Acheter ou publier passe toujours par toi."), "#/connecter/navigateur", t("parcours.x.relier", "Relier")) : ""}
       ${aConnecter("puce", t("parcours.x.un_programme_de_ce_pc", "Un programme de ce PC"), t("parcours.x.serveur_outils_mcp", "Serveur d'outils (MCP)"), t("parcours.x.pour_un_logiciel_qui_sait", "Pour un logiciel qui sait parler aux agents."), "#/connecter/programme", t("app.x.ajouter_2", "Ajouter"))}</div></div>`;
@@ -1116,6 +1118,8 @@ export function parcours(o) {
   const droit = (texte, libre) => `<div class="rangee"><div class="grandit"><b>${texte}</b></div><span class="puce ${libre ? "ok" : "ko"}">${libre ? t("parcours.x.sans_te_demander", "sans te demander") : t("parcours.x.toujours_ton_accord", "toujours ton accord")}</span></div>`;
   function droits(c) {
     if (c.genre === "mail") return droit(t("parcours.x.chercher_lire_preparer_un_brouillon", "Chercher, lire, préparer un brouillon"), true) + droit(t("parcours.x.envoyer_un_mail_en_mettre", "Envoyer un mail, en mettre un à la corbeille"), false);
+    if (c.genre === "agenda") return droit(t("parcours.agenda.droit_libre", "Voir, chercher un créneau, ajouter un rendez-vous"), true) + droit(t("parcours.agenda.droit_accord", "Modifier ou supprimer un rendez-vous"), false)
+      + (c.droit && !c.modifiable ? `<div class="rangee"><div class="grandit"><b>${t("parcours.agenda.lecture_seule", "Pour l'instant, lecture seule")}</b><small>${t("parcours.agenda.lecture_seule_quoi", "Dans le partage de ton agenda, donne à {a} le droit « Modifier les événements », puis teste de nouveau.", { a: esc(c.compte_service) })}</small></div></div>` : "");
     if (c.genre === "navigateur") return droit(t("parcours.x.ouvrir_une_page_lire_chercher", "Ouvrir une page, lire, chercher"), true) + droit(t("parcours.x.acheter_publier_envoyer", "Acheter, publier, envoyer"), false);
     if (!c.deconnectable) return "";
     // D'après les vrais outils du service : ceux qui se disent en lecture seule, ceux qui engagent, et tout le reste.
@@ -1130,7 +1134,8 @@ export function parcours(o) {
     await o.chargerAgents();
     const c = await api(`/api/connexions/${encodeURIComponent(cle)}`), [pastille, etat] = etatDe(c), d = droits(c);
     titre(nomDe(c));
-    const quoi = c.genre === "mail" ? t("parcours.x.lecture_et_envoi_essayes_aucun", "Lecture et envoi essayés. Aucun mail n'est parti.") : t("parcours.x.tout_est_pret_choisis_maintenant", "Tout est prêt. Choisis maintenant qui peut s'en servir.");
+    const quoi = c.genre === "mail" ? t("parcours.x.lecture_et_envoi_essayes_aucun", "Lecture et envoi essayés. Aucun mail n'est parti.")
+      : c.genre === "agenda" ? t("parcours.agenda.essaye", "Lecture essayée. Rien n'a été écrit dans ton agenda.") : t("parcours.x.tout_est_pret_choisis_maintenant", "Tout est prêt. Choisis maintenant qui peut s'en servir.");
     $("#vue").innerHTML = `<div class="page"><div class="fiche-connexion">${nouveau ? `<div class="avis-ia"><span class="ci-ico">${ico("coche", 18)}</span><div class="grandit"><b>${t("parcours.x.est_connecte", "{a} est connecté", { a: esc(c.nom) })}</b><small>${quoi}</small></div></div>`
         : `<div class="tuile"><div class="tuile-tete"><span class="marque-service">${ico(ICONES[c.genre], 22)}</span><div class="grandit"><b>${esc(nomDe(c))}</b><small>${esc(sousDe(c))}</small></div></div>
             <span class="etat"><i class="pastille ${pastille}"></i><span>${esc(etat)}</span></span><div class="actions"><button class="bouton petit" data-action="cx-tester" data-cle="${esc(c.cle)}">${t("parcours.x.tester", "Tester")}</button>
@@ -1169,6 +1174,7 @@ export function parcours(o) {
     if (quoi === "service") return vueService(precis);
     if (quoi === "programme") return vueProgramme();
     if (quoi === "navigateur") return vueNavigateur();
+    if (quoi === "agenda") return vueAgenda(precis);
     return vueMail(precis);
   }
 
@@ -1202,6 +1208,53 @@ export function parcours(o) {
     });
     if (adresse) { await chercher().catch(erreur); if (C.aide) $("#cm-go").textContent = t("parcours.x.tester_et_connecter", "Tester et connecter"); }
     if (matchMedia("(pointer: fine)").matches) ($("#cm-mdp") || champ).focus();
+  }
+
+  // Google Agenda : un compte de service créé une fois chez Google, puis l'agenda partagé avec lui. Le fichier de clé est lu
+  // ici et part au PC, qui l'essaie puis le range au trousseau ; il n'est jamais réaffiché.
+  async function vueAgenda(precis) {
+    titre(t("parcours.agenda.connecter", "Connecter Google Agenda"));
+    const d = await lireConnexions(), avant = precis && d.connexions.find((c) => c.cle === precis);
+    C.agenda = { cle: "", compte: "", refaire: avant ? precis.split(":")[1] : "" };
+    const lien = (url, texte) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${texte}</a>`;
+    fiche(`<form class="pas-carte" id="cx-agenda" autocomplete="off">
+      <p class="doux">${t("parcours.agenda.intro", "Une dizaine de minutes, une seule fois. Tu crées chez Google un « compte de service » pour {{PRODUIT}}, puis tu lui partages ton agenda. Tu pourras couper l'accès à tout moment en retirant ce partage.")}</p>
+      ${etapesAide([
+        `${t("parcours.agenda.e1", "Crée un projet dans la console Google Cloud (nom au choix, par exemple {{PRODUIT}}).")} ${lien("https://console.cloud.google.com/projectcreate", t("parcours.x.ouvrir_la_page", "Ouvrir la page"))}`,
+        `${t("parcours.agenda.e2", "Active l'API Google Calendar pour ce projet (bouton « Activer »).")} ${lien("https://console.cloud.google.com/apis/library/calendar-json.googleapis.com", t("parcours.x.ouvrir_la_page", "Ouvrir la page"))}`,
+        `${t("parcours.agenda.e3", "Crée un compte de service : « Créer un compte de service », un nom, puis « OK ». Aucun rôle n'est nécessaire.")} ${lien("https://console.cloud.google.com/iam-admin/serviceaccounts", t("parcours.x.ouvrir_la_page", "Ouvrir la page"))}`,
+        t("parcours.agenda.e4", "Ouvre ce compte, onglet « Clés » : « Ajouter une clé », « Créer une clé », format JSON. Un fichier .json se télécharge."),
+      ])}
+      <label for="ca-fichier">${t("parcours.agenda.fichier", "Le fichier de clé (.json)")}</label><input type="file" id="ca-fichier" accept=".json,application/json">
+      <div id="ca-partage"></div>
+      <label for="ca-adresse">${t("parcours.agenda.adresse", "L'adresse de ton agenda")}</label><input type="text" inputmode="email" autocapitalize="none" spellcheck="false" id="ca-adresse" value="${esc(avant?.nom || "")}" placeholder="${t("parcours.x.camille_exemple_fr", "camille@exemple.fr")}">
+      <p class="doux note-champ">${t("parcours.agenda.adresse_aide", "Ton adresse Gmail pour ton agenda principal. Pour un autre agenda : son « ID de l'agenda », dans ses paramètres.")}</p>
+      ${bas(t("parcours.x.tester_et_connecter", "Tester et connecter"), 'id="ca-go"')}</form>`);
+    $("#ca-fichier").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      C.agenda.cle = ""; C.agenda.compte = ""; $("#ca-partage").innerHTML = "";
+      if (!f) return;
+      if (f.size > 20000) return toast(t("parcours.agenda.pas_une_cle", "Ce fichier n'est pas une clé de compte de service : prends le .json téléchargé à l'étape 4."), null, "erreur");
+      const texte = await f.text();
+      let j = null;
+      try { j = JSON.parse(texte); } catch { /* vérifié plus bas */ }
+      if (!j || j.type !== "service_account" || !/\.gserviceaccount\.com$/.test(j.client_email || "")) return toast(t("parcours.agenda.pas_une_cle", "Ce fichier n'est pas une clé de compte de service : prends le .json téléchargé à l'étape 4."), null, "erreur");
+      C.agenda.cle = texte; C.agenda.compte = j.client_email;
+      $("#ca-partage").innerHTML = `<div class="avis-ia" style="margin:12px 0"><span class="ci-ico">${ico("calendrier", 18)}</span><div class="grandit">
+        <b>${t("parcours.agenda.partage_titre", "Dernière étape : partage ton agenda")}</b>
+        <small>${t("parcours.agenda.partage", "Dans Google Agenda : paramètres de ton agenda, « Partager avec des personnes », ajoute cette adresse avec le droit « Modifier les événements ».")} ${lien("https://calendar.google.com/calendar/r/settings", t("parcours.agenda.ouvrir_agenda", "Ouvrir Google Agenda"))}</small>
+        <div class="rangee" style="margin-top:8px"><code class="grandit" id="ca-compte">${esc(j.client_email)}</code><button type="button" class="bouton petit" data-action="cx-copier-compte">${t("parcours.agenda.copier", "Copier")}</button></div></div></div>`;
+    });
+    $("#cx-agenda").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const b = $("#ca-go"), adresse = $("#ca-adresse").value.trim();
+      if (!C.agenda.cle) return $("#ca-fichier").focus();
+      if (!adresse) return $("#ca-adresse").focus();
+      return occuper(b, t("parcours.x.essai_en_cours", "Essai en cours…"), async () => {
+        const c = await api("/api/connexions/agenda", { methode: "POST", corps: { cle: C.agenda.cle, adresse, refaire: C.agenda.refaire } });
+        C.agenda = null; $("#ca-fichier").value = ""; aller(c);
+      });
+    });
   }
 
   function dessinerAideMail() {
@@ -1412,7 +1465,7 @@ export function parcours(o) {
       const utiles = connexions.filter((c) => c.genre === m.besoin && !c.jamais);
       modale(`<div style="text-align:center">${dessin(m, 110)}<h3 style="margin:8px 0 4px">${esc(m.nom)}</h3><p class="doux" style="margin:0">${esc(m.quoi)}</p></div>
         <label for="ma-nom">${t("parcours.x.son_nom", "Son nom")}</label><input type="text" id="ma-nom" maxlength="30" value="${m.present ? "" : esc(m.nom)}" placeholder="${m.present ? `${t("parcours.x.un_deuxieme_donne_lui_un", "Un deuxième {a} : donne-lui un nom", { a: esc(m.nom) })}` : ""}">
-        ${utiles.length ? `<label>${t("parcours.x.il_peut_se_servir_de", "Il peut se servir de")}</label>${utiles.map((c) => `<label class="rangee choix-cx"><input type="checkbox" data-cx="${esc(c.cle)}"> <span>${esc(c.genre === "mail" ? c.nom : nomDe(c))}</span></label>`).join("")}` : ""}
+        ${utiles.length ? `<label>${t("parcours.x.il_peut_se_servir_de", "Il peut se servir de")}</label>${utiles.map((c) => `<label class="rangee choix-cx"><input type="checkbox" data-cx="${esc(c.cle)}"> <span>${esc(c.genre === "mail" || c.genre === "agenda" ? c.nom : nomDe(c))}</span></label>`).join("")}` : ""}
         <div class="actions"><button class="bouton principal" data-action="modele-creer" data-modele="${m.modele}">${t("parcours.x.ajouter_equipe", "Ajouter à l'équipe")}</button></div>`);
     },
     async "modele-creer"(d, el) {
@@ -1440,12 +1493,16 @@ export function parcours(o) {
     async "cx-refaire"(d, el) {
       const { connexions } = await lireConnexions(), c = connexions.find((x) => x.cle === d.cle);
       if (c.refaire === "google") return occuper(el, t("app.appairage.instant", "Un instant…"), async () => partirChez({ ...(await api(`/api/connexions/google/${encodeURIComponent(d.cle.split(":")[1])}`, { methode: "POST" })), avant: c.essai?.quand || "jamais" }, d.cle));
-      location.hash = c.refaire === "motdepasse" ? `#/connecter/mail/${encodeURIComponent(c.nom)}` : c.refaire === "extension" ? "#/connecter/navigateur" : `#/connecter/service/${encodeURIComponent(d.cle)}`;
+      location.hash = c.refaire === "motdepasse" ? `#/connecter/mail/${encodeURIComponent(c.nom)}` : c.refaire === "agenda" ? `#/connecter/agenda/${encodeURIComponent(d.cle)}` : c.refaire === "extension" ? "#/connecter/navigateur" : `#/connecter/service/${encodeURIComponent(d.cle)}`;
     },
     async "cx-deconnecter"(d) {
       if (!confirm(`${t("parcours.x.deconnecter_tes_agents_ne_pourront", "Déconnecter {a} ?\n\nTes agents ne pourront plus s'en servir, et {{PRODUIT}} oublie le mot de passe ou l'accès. Rien n'est supprimé chez le service.", { a: d.nom })}`)) return;
       const r = await api(`/api/connexions/${encodeURIComponent(d.cle)}`, { methode: "DELETE" });
       toast(r.info || t("parcours.x.deconnecte", "Déconnecté.")); location.hash = "#/connexions";
+    },
+    async "cx-copier-compte"() {
+      try { await navigator.clipboard.writeText($("#ca-compte").textContent); toast(t("parcours.agenda.copie", "Adresse copiée.")); }
+      catch { window.getSelection().selectAllChildren($("#ca-compte")); }
     },
     async "cx-connu"(d, el) { C.service = { refaire: "", url: d.url, nom: d.nom }; await occuper(el, t("app.appairage.instant", "Un instant…"), sonderService); },
     async "cx-code"(d, el) {

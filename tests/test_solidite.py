@@ -132,12 +132,24 @@ def test_second_essai_sur_un_accroc_seulement(g, monkeypatch):
     m = [{"role": "user", "content": "x"}]
     rendre([503, 200])
     assert g.ia.discuter("grok", m).message["content"] == "Oui." and len(codes) == 2
-    for suite, n in (([429, 200], 1), ([None, 200], 1), ([503, 503, 200], 2)):
+    for suite, n in (([429, 200], 1), ([None, 200], 1), ([503, 529, 502, 503, 200], 4)):
         codes.clear()
         rendre(suite)
-        with pytest.raises(ErreurIA):
+        with pytest.raises(ErreurIA) as e:
             g.ia.discuter("grok", m)
         assert len(codes) == n
+    assert "surchargé" in str(e.value) and "xAI" in str(e.value)
+    codes.clear()
+    rendre([503, 503, 503, 200])         # un service débordé se remet souvent en quelques secondes
+    assert g.ia.discuter("grok", m).message["content"] == "Oui." and len(codes) == 4
+
+
+def test_le_delai_demande_par_le_service_est_respecte_mais_plafonne():
+    from guilde.ia import ATTENTE_MAX, _delai_demande
+    assert _delai_demande(httpx.Response(503, headers={"Retry-After": "7"}), 2) == 7
+    assert _delai_demande(httpx.Response(503, headers={"Retry-After": "3600"}), 2) == ATTENTE_MAX
+    assert _delai_demande(httpx.Response(503), 6) == 6
+    assert _delai_demande(httpx.Response(503, headers={"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}), 6) == 6
 
 
 def test_routes_du_secours(g):

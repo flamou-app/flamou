@@ -8,10 +8,11 @@ from . import i18n, permissions
 from .outils import EFFET_EXTERNE, ENGAGEANTS, FAMILLE_DE, FAMILLES, SOCLE, TOUJOURS
 from .validations import JAMAIS_TOUJOURS, SENSIBLES
 
-# Ordre d'affichage : les 11 familles attribuables d'abord, puis les 3 toujours actives.
+# Ordre d'affichage : les 12 familles attribuables d'abord, puis les 3 toujours actives.
 ORDRE_FAMILLES: tuple[str, ...] = (
     "fichiers",
     "mail",
+    "agenda",
     "navigateur",
     "systeme",
     "bureau",
@@ -44,6 +45,10 @@ DESCRIPTIONS_FAMILLES: dict[str, tuple[str, str]] = {
     "mail": (
         "E-mails",
         "Rechercher, lire, trier, préparer et envoyer des e-mails.",
+    ),
+    "agenda": (
+        "Agenda Google",
+        "Voir, ajouter, déplacer et supprimer des rendez-vous dans Google Agenda.",
     ),
     "navigateur": (
         "Web et navigateur",
@@ -333,6 +338,31 @@ DESCRIPTIONS_OUTILS: dict[str, tuple[str, str]] = {
     "mail_corbeille": (
         "Mettre un e-mail à la corbeille",
         "Déplacer un message vers la corbeille après ta validation.",
+    ),
+    # --- agenda ---
+    "agenda_chercher": (
+        "Voir les rendez-vous",
+        "Lister les rendez-vous de l'agenda entre deux dates, ou chercher un mot.",
+    ),
+    "agenda_lire": (
+        "Lire un rendez-vous",
+        "Afficher tous les détails d'un rendez-vous : lieu, description, invités.",
+    ),
+    "agenda_libre": (
+        "Trouver un créneau libre",
+        "Voir les moments occupés pour proposer une heure libre.",
+    ),
+    "agenda_ajouter": (
+        "Ajouter un rendez-vous",
+        "Créer un rendez-vous dans l'agenda, sans envoyer d'invitation.",
+    ),
+    "agenda_modifier": (
+        "Modifier un rendez-vous",
+        "Changer l'heure, le titre ou le lieu d'un rendez-vous après ta validation.",
+    ),
+    "agenda_supprimer": (
+        "Supprimer un rendez-vous",
+        "Retirer un rendez-vous de l'agenda après ta validation.",
     ),
     # --- navigateur ---
     "web_chercher": (
